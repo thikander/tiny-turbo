@@ -201,6 +201,8 @@
   <button id="btnTraffic" class="mb" type="button"><i class="led"></i><span data-t="traffic">TRAFFIC</span></button>
   <button id="btnTune" class="mb" type="button"><span data-t="tune">TUNE</span>&nbsp;<b id="tuneName">STOCK</b></button>
   <button id="btnVmax" class="mb" type="button"><i class="led"></i><span data-t="vmax">180 LIMIT</span></button>
+  <button id="btnTcs" class="mb" type="button"><i class="led"></i><span data-t="tcs">TCS</span></button>
+  <button id="btnPaint" class="mb" type="button"><span data-t="paint">PAINT</span>&nbsp;<b id="paintName">WHITE</b></button>
   <button id="btnCluster" class="mb" type="button" aria-label="Cluster style"><b>ANALOG</b>/DIGI</button>
   <button id="btnHelp" class="mb" type="button"><span data-t="help">HELP</span></button>
   <button id="btnLang" class="mb" type="button" aria-label="Language"><b>TH</b>/EN</button>
@@ -267,9 +269,9 @@ class SVF {
 class EngineSynth {
   constructor(sr){
     this.sr=sr;
-    this.t={rpm:0,load:0,thr:0,turbo:0,boost:0,starter:0,speed:0,cut:1,running:0,pop:0,vol:0,ign:0,brake:0,cold:0,crankP:0,rev:0,wg:0,rain:0,tunnel:0};
+    this.t={rpm:0,load:0,thr:0,turbo:0,boost:0,starter:0,speed:0,cut:1,running:0,pop:0,vol:0,ign:0,brake:0,cold:0,crankP:0,rev:0,wg:0,rain:0,tunnel:0,skid:0,cam:0};
     this.rpm=0;this.load=0;this.thr=0;this.turbo=0;this.boost=0;this.starter=0;this.speed=0;this.vol=0;
-    this.brake=0;this.wg=0;this.rain=0;this.tunnel=0;this.cold=0;this.cross=0;
+    this.brake=0;this.wg=0;this.rain=0;this.tunnel=0;this.cold=0;this.cross=0;this.skid=0;this.cam=0;this.ld=0;
     this.crank=0;this.lastFire=-1;
     const N=12;
     this.pa=new Float32Array(N);this.pt=new Float32Array(N).fill(1);this.ptau=new Float32Array(N).fill(0.001);this.pi=0;this.NP=N;
@@ -283,9 +285,9 @@ class EngineSynth {
     this.drone=new SVF();this.raspF=new SVF();this.mechF=new SVF();this.intake=new SVF();this.whoosh=new SVF();
     this.bovF=new SVF();this.bovF2=new SVF();this.wgF=new SVF();this.wind=new SVF();this.tyre=new SVF();
     this.popF=new SVF();this.starterF=new SVF();this.clickF=new SVF();this.padF=new SVF();this.rainF=new SVF();
-    this.creakF=new SVF();this.crashF=new SVF();this.glassF=new SVF();this.dropF=new SVF();
+    this.creakF=new SVF();this.crashF=new SVF();this.glassF=new SVF();this.dropF=new SVF();this.skidF=new SVF();this.skidF2=new SVF();
     this.road=0;this.road2=0;this.env=0;this.penv=0;
-    this.tPh=0;this.sPh=0;this.wPh=0;this.thPh=0;this.sqPh=0;this.zPh=0;this.pPh=0;this.rvPh=0;this.rvT=0.9;this.tf=1000;this.wf=600;this.vib=0;
+    this.tPh=0;this.sPh=0;this.wPh=0;this.thPh=0;this.sqPh=0;this.skPh=0;this.zPh=0;this.pPh=0;this.rvPh=0;this.rvT=0.9;this.tf=1000;this.wf=600;this.vib=0;
     this.bov=0;this.bovAmt=0;this.bovAge=1;
     this.thump=0;this.thumpAmt=0;this.thumpF=48;this.click=0;this.popEnv=0;
     this.pump=0;this.zing=0;this.creak=0;this.crash=0;this.glass=0;this.drop=0;this.thunder=0;this.crq=[];this.crk=0;this.bq=[];this.bang=0;this.bAge=1;this.bLP=0;this.bR1=new SVF();this.bR1.set(170,2.6,sr);this.bR2=new SVF();this.bR2.set(620,3.2,sr);this.bR3=new SVF();this.bR3.set(2100,2.2,sr);this.crkHP=0;this.crkLP=0;this.thF=new SVF();this.thF.set(110,0.7,sr);
@@ -298,6 +300,7 @@ class EngineSynth {
     this.popF.set(2400,0.6,sr);this.starterF.set(1150,1.6,sr);this.drone.set(96,4.5,sr);
     this.raspF.set(2700,0.75,sr);this.mechF.set(5400,1.8,sr);this.wgF.set(1700,1.1,sr);this.padF.set(2600,1.2,sr);
     this.rainF.set(4200,0.6,sr);this.creakF.set(520,7,sr);this.glassF.set(6200,4,sr);this.dropF.set(3000,3,sr);this.crashF.set(400,0.7,sr);
+    this.skidF.set(1050,1.4,sr);this.skidF2.set(2150,3.8,sr);
     this.updateFilters();
   }
   rnd(){ this.seed=(this.seed*1664525+1013904223)>>>0; return this.seed/4294967296; }
@@ -335,7 +338,7 @@ class EngineSynth {
   fire(i){
     const t=this.t; let a, tau=0.0007+0.0011*Math.max(0,1-this.rpm/7000);
     const idleness=Math.max(0,1-(this.rpm-700)/1300)*(1-Math.min(1,this.load*2));
-    if(t.running>0.5 && t.cut<0.5){ a=(0.34+0.66*this.load)*(1+0.18*this.boost); }
+    if(t.running>0.5 && t.cut<0.5){ a=(0.34+0.66*this.ld)*(1+0.18*this.boost+0.08*this.cam); }
     else if(this.starter>0.05){ a=0.1; if(this.rnd()<t.crankP*0.55){ a=0.45+this.rnd()*0.55; tau*=1.4; } }
     else a=0.045;
     const vr=0.07+0.22*idleness+0.2*this.cold;
@@ -344,19 +347,21 @@ class EngineSynth {
     this.pa[j]=a; this.pt[j]=-this.runner[i]; this.ptau[j]=tau;
   }
   updateFilters(){
-    const sr=this.sr, rpm=this.rpm;
-    const fc=330+this.load*1900+rpm*0.16;
+    const sr=this.sr, rpm=this.rpm, ld=this.ld;
+    const fc=330+ld*1950+rpm*0.16+this.cam*360;
     this.mc=1-Math.exp(-2*Math.PI*fc/sr);
-    const cross=rpm>5200?Math.min(1,(rpm-5200)/500)*this.load:0;
+    const cross=rpm>5200?Math.min(1,(rpm-5200)/450)*ld*(1+this.cam*0.65):0;
     this.cross=cross;
-    this.intake.set(300+rpm*0.11+cross*500,1.3+cross*2.5,sr);
-    this.raspF.set(2200+rpm*0.12,0.75,sr);
+    this.intake.set(300+rpm*0.11+cross*560,1.3+cross*2.8,sr);
+    this.raspF.set(2200+rpm*0.12+this.cam*260,0.75,sr);
     this.vib+=0.0042;
     this.tf=1400+this.turbo*6900+Math.sin(this.vib*6.283)*35*this.turbo;
     this.whoosh.set(550+this.turbo*3300,2.0,sr);
     this.bovF.set(900+2900*Math.min(1,this.bov*1.3),0.85,sr);
     this.wf=520+this.speed*19;
     this.tyre.set(380+this.speed*3.2,0.6,sr);
+    this.skidF.set(850+this.skid*550,1.3,sr);
+    this.skidF2.set(1750+this.skid*700,3.6,sr);
     this.crashF.set(220+3200*this.crash,0.8,sr);
   }
   render(out,n){
@@ -365,9 +370,11 @@ class EngineSynth {
     for(let s=0;s<n;s++){
       if((this.ctr++&31)===0) this.updateFilters();
       this.rpm+=(t.rpm-this.rpm)*kr; this.load+=(t.load-this.load)*kr; this.thr+=(t.thr-this.thr)*ks;
+      this.ld=0.45*this.load+0.55*Math.sqrt(Math.max(0,this.load));
       this.turbo+=(t.turbo-this.turbo)*ks; this.boost+=(t.boost-this.boost)*ks; this.wg+=(t.wg-this.wg)*ks;
       this.starter+=(t.starter-this.starter)*ks; this.speed+=(t.speed-this.speed)*ks; this.vol+=(t.vol-this.vol)*ks;
       this.brake+=(t.brake-this.brake)*ks; this.rain+=(t.rain-this.rain)*kl; this.tunnel+=(t.tunnel-this.tunnel)*kl; this.cold+=(t.cold-this.cold)*kl;
+      this.skid+=((t.skid||0)-this.skid)*kr; this.cam+=((t.cam||0)-this.cam)*ks;
 
       // scheduled clicks and thumps
       if(this.q.length){ for(let k=this.q.length-1;k>=0;k--){ const it=this.q[k]; if(it[0]--<=0){ this.fireNow(it[1],it[2],it[3],it[4]); this.q.splice(k,1); } } }
@@ -398,10 +405,10 @@ class EngineSynth {
       const m=h+0.42*this.f3;  this.d3[di]=m;
       const p=m+0.38*this.f1;  this.d1[di]=p;
       this.di=(di+1)&8191;
-      // straight-through muffler + cabin drone resonance
+      // straight-through muffler + cabin drone resonance (GT PSP sqrt-load shaped)
       this.m1+=(p-this.m1)*this.mc; this.m2+=(this.m1-this.m2)*this.mc;
-      let eng=this.m2+(p-this.m2)*(0.05+0.14*this.load)+rasp*0.12;
-      eng+=this.drone.run(eng)*(0.3+0.5*this.load);
+      let eng=this.m2+(p-this.m2)*(0.05+0.14*this.ld)+rasp*0.12;
+      eng+=this.drone.run(eng)*(0.3+0.5*this.ld);
       const y=eng-this.dcx+0.996*this.dcy; this.dcx=eng; this.dcy=y; eng=y;
 
       // induction: compressor inlet roar pulsed by the firing, harder past the cam crossover
@@ -451,6 +458,18 @@ class EngineSynth {
       this.road+=(nz-this.road)*0.03; this.road2+=(this.road-this.road2)*0.03;
       const road=this.road2*0.85*Math.min(1.3,v/110)+this.tyre.run(nz)*0.014*Math.min(1.4,v/100)*(1+this.rain*1.5);
       const wind=this.wind.run(this.rnd()*2-1)*0.05*(v/160)*(v/160);
+
+      // slip-driven tyre squeal + wet tread scrub (GT PSP skid layer)
+      let skd=0;
+      if(this.skid>0.01){
+        const dry=Math.max(0.18,1-this.rain*0.78);
+        const sf=1520+this.skid*580+Math.sin(this.ctr*0.0019)*42;
+        this.skPh+=sf*dt; this.skPh-=Math.floor(this.skPh);
+        const ph=6.283185*this.skPh;
+        const chirp=(Math.sin(ph+0.5*Math.sin(ph))+0.32*Math.sin(ph*2+0.7))*0.015*dry;
+        const scrub=(this.skidF.run(nz)*(0.85+0.75*this.rain)+this.skidF2.run(nz)*0.45*dry)*0.042;
+        skd=(chirp+scrub)*Math.min(1,this.skid*1.25);
+      }
 
       // brakes: pad hiss and a low-speed squeal (decided once per brake application)
       if(this.brake>0.08 && this.brakePrev<=0.08){ this.squeal=this.rnd()<0.4; this.sqF=2900+this.rnd()*900; }
@@ -502,7 +521,7 @@ class EngineSynth {
         if(this.crk<0.02) this.crk=0;
       }
 
-      let o=eng*0.4+intake+mech+whistle+whoosh+wgate+bov+st+zing+pump+whine+road+wind+brk+rev+rain+th+cl+ex+pop;
+      let o=eng*0.4+intake+mech+whistle+whoosh+wgate+bov+st+zing+pump+whine+road+wind+skd+brk+rev+rain+th+cl+ex+pop;
       // tunnel echo
       if(this.tunnel>0.01){
         const ei=this.ei, a=this.echo[(ei-Math.round(sr*0.083))&16383], b=this.echo[(ei-Math.round(sr*0.131))&16383];
@@ -534,11 +553,22 @@ registerProcessor('engine-synth', EngineProc);`;
     const lerp=(a,b,t)=>a+(b-a)*t;
     const P = {
       mass:1150, rw:0.30, fd:5.5, eta:0.90, cdA:0.436, roll:135,
-      Ie:0.16, idle:760, limit:6500, limitResume:6330, maxTq:210,
+      Ie:0.16, ebrk:8, cam:0, susp:0.88, idle:760, limit:6500, limitResume:6330, maxTq:210,
       boost:0.9, boostSport:1.0, lag:0.1, flowK:1, vmax:0,
       rMin:0.40, rMax:2.60, rRev:2.20, steps:[2.60,1.85,1.38,1.06,0.84,0.66,0.52],
       Cs:0.0029, tankL:40
     };
+    // GT PSP longitudinal tyre slip curve (piecewise slip ratio -> normalised traction force)
+    const LON_X=[0,0.039,0.07,0.109,0.156,0.35,1.0], LON_Y=[0,0.49,0.795,0.955,1.0,0.90,0.80];
+    function lerpC(xs,ys,x){
+      if(x<=xs[0]) return ys[0];
+      for(let i=0;i<xs.length-1;i++) if(x<=xs[i+1]) return ys[i]+(ys[i+1]-ys[i])*(x-xs[i])/(xs[i+1]-xs[i]);
+      return ys[ys.length-1];
+    }
+    function slopeC(xs,ys,x){
+      for(let i=0;i<xs.length-1;i++) if(x<=xs[i+1]||i===xs.length-2) return (ys[i+1]-ys[i])/(xs[i+1]-xs[i]);
+      return 0;
+    }
     const NA=[[0,0],[500,50],[1000,78],[1500,92],[2000,102],[2500,109],[3000,114],[4000,122],[5000,119],[6000,107],[6500,98],[7500,75]];
     function naTorque(rpm){
       if(rpm<=0) return 0;
@@ -548,9 +578,10 @@ registerProcessor('engine-synth', EngineProc);`;
     const S = {
       ignition:false, engine:"off", crankT:0, crankPending:-1, crankA:0, runT:0, sweepT:9,
       gear:"P", manual:false, dstep:false, dstepOff:0, vgear:0, shiftT:0, tqCutT:0, blipT:0, shiftFlash:0,
-      pedal:0, brake:0, handbrake:false, v:0, w:0, rpm:0, ratio:P.rMax, lock:false, engage:0,
+      pedal:0, brake:0, handbrake:false, v:0, vw:0, ax:0, w:0, rpm:0, ratio:P.rMax, lock:false, engage:0,
       turbo:0, map:1.0, thr:0, idleI:0.08, comb:0, cut:true, limiter:false, decelCut:false,
-      bovCool:0, bovT:0, popWin:0, prevPedal:0, vcut:false,
+      bovCool:0, bovT:0, popWin:0, prevPedal:0, vcut:false, camOn:false,
+      wet:0, latG:0, slip:0, skid:0, tcsOn:true, absOn:true, tcs:0, abs:0, dyno:false,
       fuel:72, coolant:24, oilTemp:24, oilLevel:98, oilPressure:0, voltage:12.5, odometer:12345.6, trip:0,
       grade:0, lph:0, tripFuel:0,
       msg:"", msgT:0, P
@@ -587,7 +618,7 @@ registerProcessor('engine-synth', EngineProc);`;
     function cvt(h){
       const g=S.gear;
       if(g==="R"){ S.ratio=P.rMax; return; }
-      const pedal=S.pedal, vf=Math.max(0,S.v), wOut=vf/P.rw*P.fd, kmh=vf*3.6;
+      const pedal=S.pedal, vf=Math.max(0,S.vw), wOut=vf/P.rw*P.fd, kmh=vf*3.6;
       let desired=S.ratio, kUp=0.6, kDown=0.6;
       if(g==="P"||g==="N"||S.engine!=="running"){
         if(vf<1) desired=P.rMax;
@@ -678,11 +709,21 @@ registerProcessor('engine-synth', EngineProc);`;
       if(S.prevPedal>0.6 && pedal<=0.6 && rpm>3500) S.popWin=1;
       S.prevPedal=pedal;
 
-      // ---- engine torque
+      // ---- engine torque + GT PSP high-cam kick, TCS torque modulation & RPM-scaled engine braking
+      const slipLim=sport?0.23:0.17;
+      const tcsGain=(!S.dyno && S.tcsOn && !S.handbrake && pedal>0.08 && S.slip>slipLim)?clamp(1-(S.slip-slipLim)*3.8,0.28,1):1;
+      S.tcs=tcsGain<0.97?0.14:Math.max(0,S.tcs-h);
+      const camRamp=P.cam>0?clamp((rpm-5100)/450,0,1):0;
+      S.camOn=running && P.cam>0 && rpm>=5200 && thr>0.4 && !S.cut;
       let comb=0;
-      if(!S.cut) comb=Math.min(P.maxTq,naTorque(rpm)*(1+(P.flowK-1)*clamp((rpm-2500)/3000,0,1))*Math.max(0,(S.map-0.16)/0.84))*(S.tqCutT>0?0.55:1);
+      if(!S.cut){
+        const breath=1+(P.flowK-1)*clamp((rpm-2500)/3000,0,1)+P.cam*camRamp;
+        comb=Math.min(P.maxTq*(1+P.cam*0.35*camRamp),naTorque(rpm)*breath*Math.max(0,(S.map-0.16)/0.84))*(S.tqCutT>0?0.55:1)*tcsGain;
+      }
       S.comb=comb;
-      const fric=rpm>5?8+rpm*0.0026+(S.oilTemp<40?4:0):0;
+      const rpmNorm=clamp((rpm-P.idle)/Math.max(1000,P.limit-P.idle),0,1.2);
+      const eBrake=running?P.ebrk*(0.2+0.8*rpmNorm)*(1-clamp(thr*3,0,1)):0;
+      const fric=rpm>5?8+rpm*0.0026+(S.oilTemp<40?4:0)+eBrake:0;
       const pump=rpm>5?(1-Math.min(1,S.map))*14:0;
       let Te=comb-fric-pump;
       if(running && pedal<0.05) Te+=(Math.random()-0.5)*5;
@@ -698,30 +739,72 @@ registerProcessor('engine-synth', EngineProc);`;
       } else S.engage=driveSel?Math.max(0,S.engage-h*2):0;
       const ef=clamp((S.engage-0.45)/0.4,0,1);
 
-      // ---- powertrain + vehicle
+      // ---- powertrain + GT PSP longitudinal load transfer, semi-implicit front tyre slip & ABS
       const dir=S.gear==="R"?-1:1;
       const k=(S.gear==="R"?P.rRev:S.ratio)*P.fd/P.rw;
-      const wT=dir*S.v*k;
       const Fres=P.roll*Math.tanh(S.v/0.4)+P.cdA*S.v*Math.abs(S.v)+P.mass*9.81*S.grade;
-      let bDec=S.brake*9.8+(S.handbrake?3.4:0)+(S.gear==="P"?25:0);
-      let we=S.w;
-      if(ef>0 && S.lock){
-        const meff=P.mass+P.Ie*k*k;
-        const a=(dir*Te*k*(Te>0?P.eta:1/P.eta)-Fres)/meff;
-        S.v=brakeInt(S.v,a,bDec*P.mass/meff,h);
-        we=dir*S.v*k;
-      } else {
-        let Tp=0,Tt=0;
-        if(ef>0){ const r=tc(we,wT); Tp=r[0]*ef; Tt=r[1]*ef; }
+      const gN=P.mass*9.81;
+      const dTx=P.mass*S.ax*0.46/2.48;
+      const FzF=clamp(gN*0.62-dTx,gN*0.18,gN*0.86), FzR=gN-FzF;
+      const muBase=S.dyno?5.0:1.38*(1-0.38*clamp(S.wet,0,1));
+      const latUsed=S.dyno?0:clamp(Math.abs(S.latG)/Math.max(1,muBase*9.81),0,0.82);
+      const mu=muBase*Math.sqrt(1-latUsed*latUsed);
+      let we=S.w, absTrig=false;
+      if(S.gear==="P" && Math.abs(S.v)<0.4){
+        let Tp=0; if(ef>0) Tp=tc(we,0)[0]*ef;
         we+=(Te-Tp)/P.Ie*h; if(we<0) we=0;
-        const a=(dir*Tt*k*P.eta-Fres)/P.mass;
-        S.v=brakeInt(S.v,a,bDec,h);
+        const v0=S.v; S.v=brakeInt(S.v,-Fres/P.mass,25,h); S.vw=0;
+        S.ax+=((S.v-v0)/h-S.ax)*Math.min(1,h*12); S.slip=0; S.skid=0;
+      } else {
+        const wT=dir*S.vw*k;
+        let Fdrive=0, mSpin=20;
+        if(ef>0 && S.lock){
+          mSpin=20+P.Ie*k*k;
+          Fdrive=dir*Te*k*(Te>0?P.eta:1/P.eta);
+        } else {
+          let Tp=0,Tt=0;
+          if(ef>0){ const r=tc(we,wT); Tp=r[0]*ef; Tt=r[1]*ef; }
+          we+=(Te-Tp)/P.Ie*h; if(we<0) we=0;
+          Fdrive=dir*Tt*k*P.eta;
+        }
+        const den=Math.max(Math.abs(S.v),Math.abs(S.vw),1.8);
+        const kappa=(S.vw-S.v)/den, ak=Math.min(1,Math.abs(kappa));
+        const fx=FzF*mu*lerpC(LON_X,LON_Y,ak)*Math.sign(kappa);
+        const dFx=FzF*mu*Math.max(0,slopeC(LON_X,LON_Y,ak))/den;
+        const Bmax=9.8*P.mass;
+        let Bf=S.brake*Bmax*0.66+(S.gear==="P"?P.mass*25:0);
+        let Br=S.brake*Bmax*0.34+(S.handbrake?P.mass*3.5:0);
+        const spd=Math.abs(S.v);
+        if(!S.dyno && S.absOn && S.brake>0.05 && spd>1.8){
+          const pls=0.45+0.25*Math.sin(S.runT*96);
+          if(kappa*Math.sign(S.v||1)<-0.175 || Bf>FzF*mu*1.04){ Bf*=pls; absTrig=true; }
+          if(!S.handbrake && Br>FzR*mu*0.98){ Br=FzR*mu*(0.72+0.18*Math.cos(S.runT*96)); absTrig=true; }
+        }
+        const Fr=Math.min(Br,FzR*mu*(S.handbrake?0.78:1.0));
+        const v0=S.v;
+        if(spd<0.08 && Math.abs(S.vw)<0.12 && pedal<0.02 && (S.brake>0.05||S.handbrake)){
+          S.v=brakeInt(S.v,(Fdrive-Fres)/P.mass,(Bf+Fr)/P.mass,h);
+          S.vw=S.v;
+        } else {
+          let vw1=S.vw+h*(Fdrive-fx)/(mSpin+h*dFx);
+          if(Bf>0){ const dv=h*Bf/(mSpin+h*dFx); vw1=Math.abs(vw1)<=dv?0:vw1-Math.sign(vw1)*dv; }
+          const FxF=clamp(fx+dFx*(vw1-S.vw),-FzF*mu,FzF*mu);
+          S.vw=vw1;
+          S.v=brakeInt(S.v,(FxF-Fres)/P.mass,Fr/P.mass,h);
+        }
+        if(ef>0 && S.lock) we=Math.max(0,dir*S.vw*k);
+        S.ax+=((S.v-v0)/h-S.ax)*Math.min(1,h*14);
+        S.slip=dir*(S.vw-S.v)/den;
+        const rearSk=S.handbrake&&spd>2?0.45:0;
+        const crnSk=!S.dyno&&spd>4?Math.max(0,(latUsed-0.55)*0.85):0;
+        S.skid=(spd>0.8||Math.abs(S.vw)>1.5)?clamp((Math.max(ak,rearSk)-0.145)/0.32+crnSk,0,1):0;
       }
-      const kmh=S.v*3.6;
+      S.abs=absTrig?0.14:Math.max(0,S.abs-h);
+      const kmh=S.vw*3.6;
       // torque-converter lock-up clutch
       if(S.gear!=="R" && driveSel && ef>=1 && running){
-        if(!S.lock && kmh>18 && Math.abs(we-dir*S.v*k)<30 && !(pedal>0.85 && kmh<30)){ S.lock=true; we=S.v*k; }
-        else if(S.lock && (kmh<12 || (S.brake>0.5 && kmh<22) || we<70)) S.lock=false;
+        if(!S.lock && kmh>18 && Math.abs(we-dir*S.vw*k)<30 && !(pedal>0.85 && kmh<30)){ S.lock=true; we=dir*S.vw*k; }
+        else if(S.lock && (kmh<12 || (S.brake>0.5 && kmh<24) || we<(S.brake>0.2?102:70))) S.lock=false;
       } else S.lock=false;
       S.w=we; S.rpm=we*30/Math.PI;
 
@@ -790,18 +873,19 @@ registerProcessor('engine-synth', EngineProc);`;
       if(S.engine!=="off") hooks.event({type:"shutoff"});
       S.engine="off"; S.ignition=false; S.crankPending=-1; S.lock=false;
     }
-    // realistic tuning stages: what a JDM 1.3 turbo typically gets at each step
+    // realistic tuning stages: what a JDM 1.3 turbo typically gets at each step (+ GT PSP flywheel, engine-brake, cam & suspension)
     const TUNES=[
-      {id:"stock", maxTq:210, boost:0.9, boostSport:1.0, limit:6500, lag:0.10, flowK:1.00},
-      {id:"stage1",maxTq:245, boost:1.1, boostSport:1.2, limit:6700, lag:0.10, flowK:1.00},   // ECU remap
-      {id:"stage2",maxTq:280, boost:1.3, boostSport:1.4, limit:7000, lag:0.12, flowK:1.12},   // + intake, intercooler, exhaust
-      {id:"stage3",maxTq:340, boost:1.6, boostSport:1.7, limit:7400, lag:0.24, flowK:1.25}    // + big turbo: more power, more lag
+      {id:"stock", maxTq:210, boost:0.9, boostSport:1.0, limit:6500, lag:0.10, flowK:1.00, Ie:0.160, ebrk:8,  cam:0.00, susp:0.88},
+      {id:"stage1",maxTq:245, boost:1.1, boostSport:1.2, limit:6700, lag:0.10, flowK:1.00, Ie:0.140, ebrk:13, cam:0.03, susp:1.02}, // ECU remap
+      {id:"stage2",maxTq:280, boost:1.3, boostSport:1.4, limit:7000, lag:0.12, flowK:1.12, Ie:0.105, ebrk:19, cam:0.08, susp:1.30}, // + intake, intercooler, sport cam & flywheel
+      {id:"stage3",maxTq:340, boost:1.6, boostSport:1.7, limit:7400, lag:0.24, flowK:1.25, Ie:0.078, ebrk:25, cam:0.14, susp:1.65}  // + big turbo, racing flywheel, high-lift cam & coilovers
     ];
-    function setTune(i){ const T=TUNES[i]; for(const k of ["maxTq","boost","boostSport","limit","lag","flowK"]) P[k]=T[k]; P.limitResume=P.limit-170; return T; }
-    // peak power: a quick virtual dyno pull of this same engine (N, full throttle, flywheel PS)
+    const TUNE_KEYS=["maxTq","boost","boostSport","limit","lag","flowK","Ie","ebrk","cam","susp"];
+    function setTune(i){ const T=TUNES[i]; for(const k of TUNE_KEYS) P[k]=T[k]; P.limitResume=P.limit-170; return T; }
+    // peak power: a quick virtual dyno pull of this same engine (strapped roller dyno, full throttle, flywheel PS)
     function peakPS(){
-      const d=createSim({event:()=>{}}); Object.assign(d.P,{maxTq:P.maxTq,boost:P.boost,boostSport:P.boostSport,limit:P.limit,limitResume:P.limitResume,lag:P.lag,flowK:P.flowK});
-      d.S.coolant=d.S.oilTemp=85; d.ignitionPress(); for(let i=0;i<1700;i++) d.step(1/240);
+      const d=createSim({event:()=>{}}); for(const k of TUNE_KEYS) d.P[k]=P[k]; d.P.limitResume=P.limitResume;
+      d.S.dyno=true; d.S.coolant=d.S.oilTemp=85; d.ignitionPress(); for(let i=0;i<1700;i++) d.step(1/240);
       d.selectGear("S"); let best=0;
       for(let i=0;i<4800;i++){ d.S.pedal=1; d.step(1/240); if(d.S.rpm>2000){ const kw=(d.S.comb-(8+d.S.rpm*0.0026))*d.S.rpm*Math.PI/30/1000; if(kw>best) best=kw; } }
       return Math.round(best*1000/735.5);
@@ -913,12 +997,23 @@ registerProcessor('engine-synth', EngineProc);`;
      light the scene. Three cameras: chase, hood and bumper.
      ===================================================================== */
   const roadCanvas=$("road");
-  const rc=roadCanvas.getContext("2d",{alpha:false});
+  const outRc=roadCanvas.getContext("2d",{alpha:false});
+  outRc.imageSmoothingEnabled=false;
+  const RW=320, RH=140, ROFF=8, HZ=50, SEG=4, DRAW=300, NEAR=0.9;
+  const worldCan=document.createElement("canvas"); worldCan.width=RW; worldCan.height=RH+ROFF*2;
+  const rc=worldCan.getContext("2d",{alpha:false});
   rc.imageSmoothingEnabled=false;
-  const RW=320, RH=140, HZ=50, SEG=4, DRAW=300, NEAR=0.9;
   const CAM_H=1.22;   // driver's eye height: the view is from the seat, over the hood
+  const HOOD_PAINTS=[
+    {id:"white", c:[232,232,224], spec:0.42},
+    {id:"silver",c:[178,184,194], spec:0.54},
+    {id:"red",   c:[198,32,42],   spec:0.46},
+    {id:"yellow",c:[234,186,28],  spec:0.44},
+    {id:"blue",  c:[34,90,196],   spec:0.48},
+    {id:"carbon",c:[44,48,56],    spec:0.36, carbon:true}
+  ];
   const road={ pos:0, k:0, heading:0, camX:-1.8, latV:0, latA:0, lane:0, laneT:0, bump:0, bumpKick:false,
-    pitch:0, accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
+    pitch:0, pitchV:0, roll:0, rollV:0, accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
     hour:(()=>{ const d=new Date(); return d.getHours()+d.getMinutes()/60; })() };
 
   const hash=n=>{ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); };
@@ -1097,11 +1192,21 @@ registerProcessor('engine-synth', EngineProc);`;
       road.changing=false;                       // lane change done: self-cancel the indicator
       if(road.lane===1) ui.right=false; else ui.left=false;
     }
-    // body pitch from acceleration (squat / nose dive)
-    road.accF+=((v-road.lastV)/Math.max(dt,1e-3)-road.accF)*clamp(dt*5,0,1); road.lastV=v;
-    road.pitch=clamp(-road.accF*0.0045,-0.035,0.035);
+    // GT PSP 2nd-order spring-damper body pitch & roll (scaled by suspension stiffness) + grip coupling
+    const ay=road.k*v*v+latA;
+    S.latG=ay; S.wet=road.wet;
+    road.accF+=((v-road.lastV)/Math.max(dt,1e-3)-road.accF)*clamp(dt*7,0,1); road.lastV=v;
+    const stiff=S.P.susp||1, invS=1/stiff;
+    const tPitch=clamp(-road.accF*0.0048*invS,-0.042,0.042);
+    const tRoll=clamp(-ay*0.0085*invS,-0.052,0.052);
+    const wn=9.5*Math.sqrt(stiff), damp=2*0.70*wn;
+    road.pitchV+=((tPitch-road.pitch)*wn*wn-damp*road.pitchV)*dt;
+    road.rollV+=((tRoll-road.roll)*wn*wn-damp*road.rollV)*dt;
+    road.pitch=clamp(road.pitch+road.pitchV*dt,-0.055,0.055);
+    road.roll=clamp(road.roll+road.rollV*dt,-0.058,0.058);
     if(Math.abs(kmh)>10 && Math.random()<dt*Math.abs(kmh)/180){
       road.bump=1; road.bumpKick=true;
+      road.pitchV+=(Math.random()-0.45)*0.16*invS; road.rollV+=(Math.random()-0.5)*0.12*invS;
       audio.event({type:"bump",amt:0.1+Math.random()*0.22,gap:2.6/Math.max(2,Math.abs(v))});
     }
     road.bump*=Math.exp(-dt*16);
@@ -1109,13 +1214,13 @@ registerProcessor('engine-synth', EngineProc);`;
   }
 
   // ---------- drawing helpers (all clipped against the crest line of their segment)
-  let CLIP=RH;
+  let CLIP=RH+ROFF;
   function R(x,y,w,h){ x=Math.round(x); y=Math.round(y); w=Math.max(1,Math.round(w)); h=Math.max(1,Math.round(h));
     if(y+h>CLIP) h=CLIP-y; if(h<=0) return; rc.fillRect(x,y,w,h); }
   function blob(x,y,r){ const Rr=Math.max(1,Math.round(r)); for(let i=-Rr;i<=Rr;i++){ const w=Math.sqrt(Rr*Rr-i*i); R(x-w,y+i,2*w,1); } }
   function quad(a,b,c,d,style){
     if(!a.ok||!b.ok||!c.ok||!d.ok) return;
-    rc.save(); rc.beginPath(); rc.rect(0,0,RW,CLIP); rc.clip();
+    rc.save(); rc.beginPath(); rc.rect(0,-ROFF,RW,CLIP+ROFF); rc.clip();
     rc.fillStyle=style; rc.beginPath(); rc.moveTo(a.x,a.y); rc.lineTo(b.x,b.y); rc.lineTo(c.x,c.y); rc.lineTo(d.x,d.y); rc.closePath(); rc.fill(); rc.restore();
   }
   const Q=[{},{},{},{},{},{},{},{}];
@@ -1135,9 +1240,9 @@ registerProcessor('engine-synth', EngineProc);`;
 
   // ---------- sky + background
   function drawSky(now,hy){
-    const sg=rc.createLinearGradient(0,0,0,hy+2);
+    const sg=rc.createLinearGradient(0,-ROFF,0,hy+2);
     sg.addColorStop(0,rgbs(ENV.top)); sg.addColorStop(0.58,rgbs(ENV.mid)); sg.addColorStop(1,rgbs(ENV.hor));
-    rc.fillStyle=sg; rc.fillRect(0,0,RW,hy+2);
+    rc.fillStyle=sg; rc.fillRect(0,-ROFF,RW,hy+2+ROFF);
     const head=CAM.th;
     if(ENV.stars>0.02){
       const sOff=head*120;
@@ -1380,7 +1485,7 @@ registerProcessor('engine-synth', EngineProc);`;
         if(np.ok){ rc.strokeStyle=shade([40,40,46],ONE,fg*0.7); rc.lineWidth=0.6; rc.beginPath();
           for(const off of [-0.7,0.7]){ const x1=x+off*sx, y1=gy-h+0.45*sx, x2=np.x+off*np.sc, y2=np.y;
             rc.moveTo(x1,y1); rc.quadraticCurveTo((x1+x2)/2,Math.max(y1,y2)+Math.abs(y1-y2)*0.25+2,x2,y2); }
-          rc.save(); rc.beginPath(); rc.rect(0,0,RW,CLIP); rc.clip(); rc.stroke(); rc.restore(); }
+          rc.save(); rc.beginPath(); rc.rect(0,-ROFF,RW,CLIP+ROFF); rc.clip(); rc.stroke(); rc.restore(); }
         return; }
       case "house": case "thouse": {
         const thai=o.t==="thouse", w=(thai?5:6)*sx, h=(thai?3:3.2)*sx, lift=thai?1.3*sx:0;
@@ -1418,7 +1523,7 @@ registerProcessor('engine-synth', EngineProc);`;
     if(!a.ok||!b.ok) return;
     rc.strokeStyle=shade([40,40,46],ONE,fogAt(b.d)*0.7); rc.lineWidth=0.6; rc.beginPath();
     for(const off of [-0.7,0.7]){ rc.moveTo(a.x+off*a.sc,a.y); rc.quadraticCurveTo((a.x+b.x)/2+off*(a.sc+b.sc)/2,Math.max(a.y,b.y)+2,b.x+off*b.sc,b.y); }
-    rc.save(); rc.beginPath(); rc.rect(0,0,RW,CLIP); rc.clip(); rc.stroke(); rc.restore();
+    rc.save(); rc.beginPath(); rc.rect(0,-ROFF,RW,CLIP+ROFF); rc.clip(); rc.stroke(); rc.restore();
   }
   function drawRail(o){
     const s0=Math.max(o.s,CAM.s+NEAR), sg=segAt(Math.floor(o.s/SEG)), L=lightAt(s0,s0-CAM.s,sg), fg=fogAt(s0-CAM.s);
@@ -1500,15 +1605,15 @@ registerProcessor('engine-synth', EngineProc);`;
   function drawRain(dt){
     const a=road.rain*(1-road.tunnel); if(a<0.03) return;
     const kmh=Math.abs(S.v*3.6), len=4+kmh*0.06, slant=1+kmh*0.02;
-    rc.strokeStyle="rgba(190,205,230,"+(0.3*a).toFixed(2)+")"; rc.lineWidth=1; rc.beginPath();
+    outRc.strokeStyle="rgba(190,205,230,"+(0.3*a).toFixed(2)+")"; outRc.lineWidth=1; outRc.beginPath();
     const n=Math.round(DROPS.length*a);
     for(let i=0;i<n;i++){ const d=DROPS[i];
       d[1]+=(180+kmh*3)*d[2]*dt; d[0]-=slant*40*d[2]*dt*((d[0]-160)/160);
       if(d[1]>RH||d[0]<0||d[0]>RW){ d[1]=-len; d[0]=Math.random()*RW; }
-      rc.moveTo(d[0],d[1]); rc.lineTo(d[0]-(d[0]-160)/160*slant,d[1]+len*d[2]); }
-    rc.stroke();
-    { rc.fillStyle="rgba(200,215,240,"+(0.18*a).toFixed(2)+")";
-      for(let i=0;i<14;i++){ const x=hash(i*3.3+Math.floor(road.hour*40+i))*RW, y=hash(i*7.7+Math.floor(road.hour*40+i))*RH; rc.fillRect(x|0,y|0,2,2); } }
+      outRc.moveTo(d[0],d[1]); outRc.lineTo(d[0]-(d[0]-160)/160*slant,d[1]+len*d[2]); }
+    outRc.stroke();
+    { outRc.fillStyle="rgba(200,215,240,"+(0.18*a).toFixed(2)+")";
+      for(let i=0;i<14;i++){ const x=hash(i*3.3+Math.floor(road.hour*40+i))*RW, y=hash(i*7.7+Math.floor(road.hour*40+i))*RH; outRc.fillRect(x|0,y|0,2,2); } }
   }
 
   // ---------- main road frame
@@ -1520,27 +1625,130 @@ registerProcessor('engine-synth', EngineProc);`;
     const b=clamp((kmh-50)/170,0,1); if(b<0.01) return;
     const vx=160, vy=CAM.hy-2;
     bctx.clearRect(0,0,RW,RH); bctx.drawImage(roadCanvas,0,0);
-    rc.save(); rc.imageSmoothingEnabled=true;
+    outRc.save(); outRc.imageSmoothingEnabled=true;
     for(let i=1;i<=4;i++){
       const s=1+0.014*i*b*(1+b);
-      rc.globalAlpha=0.36*b/(0.6+i*0.55);
-      rc.drawImage(blurCan,vx-vx*s,vy-vy*s,RW*s,RH*s);
+      outRc.globalAlpha=0.36*b/(0.6+i*0.55);
+      outRc.drawImage(blurCan,vx-vx*s,vy-vy*s,RW*s,RH*s);
     }
-    rc.restore();
+    outRc.restore(); outRc.imageSmoothingEnabled=false;
     // streaks flying out from the vanishing point, only near the edges
-    rc.save(); rc.lineWidth=1; rc.strokeStyle=rgbs(mixc(ENV.hor,[255,255,255],0.6),0.22*b); rc.beginPath();
+    outRc.save(); outRc.lineWidth=1; outRc.strokeStyle=rgbs(mixc(ENV.hor,[255,255,255],0.6),0.22*b); outRc.beginPath();
     for(const st of STREAKS){
       st.r+=dt*st.v*(0.8+kmh/90); if(st.r>1){ st.r=0.25+Math.random()*0.2; st.a=Math.random()*Math.PI*2; st.w=Math.random(); }
       if(st.w>b) continue;
       const R0=120*st.r*st.r+40, R1=R0+(10+30*b)*st.r, ca=Math.cos(st.a), sa=Math.sin(st.a)*0.55;
-      rc.moveTo(vx+ca*R0,vy+sa*R0); rc.lineTo(vx+ca*R1,vy+sa*R1);
+      outRc.moveTo(vx+ca*R0,vy+sa*R0); outRc.lineTo(vx+ca*R1,vy+sa*R1);
     }
-    rc.stroke(); rc.restore();
+    outRc.stroke(); outRc.restore();
     // tunnel vision
-    const vg=rc.createRadialGradient(vx,vy,40,vx,vy,200);
+    const vg=outRc.createRadialGradient(vx,vy,40,vx,vy,200);
     vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,"+(0.32*b).toFixed(3)+")");
-    rc.fillStyle=vg; rc.fillRect(0,0,RW,RH);
+    outRc.fillStyle=vg; outRc.fillRect(0,0,RW,RH);
   }
+
+  // ---------- dynamic JDM hood with sweeping environment specular reflections
+  function drawHood(csg){
+    const HP=HOOD_PAINTS[ui.paint||0]||HOOD_PAINTS[0], paint=HP.c, spK=HP.spec*(1+0.35*road.wet);
+    const sg=TMP.sg||csg, L=lightAt(road.pos+1.5,1.5,sg).map(v=>Math.max(v,0.34));
+    const hx=160-Math.round(road.roll*24);
+    const skyRef=sg.tun?[180,130,75]:mixc(ENV.hor,ENV.mid,0.35);
+    for(let i=0;i<13;i++){
+      const t=i/12, w=Math.round(78+i*i*1.25), y=RH-13+i;
+      const fres=clamp((0.18+0.32*(1-t))*spK*2.1,0,0.68);
+      const base=shadeA(mixc(paint,skyRef,fres),L,0);
+      outRc.fillStyle=rgbs(base); outRc.fillRect(hx-w,y,w*2,1);
+      if(HP.carbon){
+        outRc.fillStyle=rgbs(base.map(v=>v*0.78));
+        for(let cx=hx-w+((i*2)&3);cx<hx+w-1;cx+=4) outRc.fillRect(cx,y,2,1);
+      }
+      // subtle turbo power-bulge creases
+      const bw=Math.round(24+i*1.35);
+      outRc.fillStyle=rgbs(base.map(v=>Math.min(255,v*1.16)),0.55); outRc.fillRect(hx-bw,y,1,1); outRc.fillRect(hx+bw-1,y,1,1);
+      outRc.fillStyle="rgba(0,0,0,.18)"; outRc.fillRect(hx-bw-1,y,1,1); outRc.fillRect(hx+bw,y,1,1);
+    }
+    // ambient sky sheen bar near leading edge + leading shadow lip
+    outRc.fillStyle=rgbs(mixc(skyRef,[255,255,255],0.42),0.26*spK*2.2); outRc.fillRect(hx-50,RH-12,100,1);
+    outRc.fillStyle="rgba(0,0,0,.38)"; outRc.fillRect(hx-78,RH-13,156,1);
+
+    // sun or moon specular glint tracking azimuth across the hood curve
+    if(!sg.tun && road.rain<0.65){
+      const isSun=road.sunX>-10&&road.sunX<RW+10, sx0=isSun?road.sunX:(ENV.night>0.25?road.moonX:-99);
+      if(sx0>-10 && sx0<RW+10){
+        const col=isSun?[255,236,195]:[205,220,255], al=(isSun?0.36*(1-road.rain):0.20*ENV.night)*(HP.spec/0.42);
+        const gx=hx+(sx0-160)*0.52;
+        outRc.fillStyle=rgbs(col,al);
+        for(let i=1;i<9;i++){ const hw=Math.round(7+i*0.9), w=Math.round(78+i*i*1.25), x0=clamp(Math.round(gx-hw),hx-w+3,hx+w-3), x1=clamp(Math.round(gx+hw),hx-w+3,hx+w-3);
+          if(x1>x0) outRc.fillRect(x0,RH-13+i,x1-x0,1); }
+      }
+    }
+
+    // passing overhead lamps sweeping front-to-back across the hood scanlines
+    outRc.save(); outRc.globalCompositeOperation="lighter";
+    if(sg.tun){
+      for(let k=0;k<2;k++){
+        const md=(((road.pos+k*8)%8)+8)%8, dL=8-md;
+        if(dL<7.6 && dL>0.2){
+          const u=1-(dL-0.2)/7.4, row=u*12;
+          for(const lx of [-2.4,2.4]){
+            const rx=hx+(lx-road.camX)*(12+u*10);
+            for(let di=-2;di<=2;di++){
+              const r=Math.round(row)+di; if(r<0||r>12) continue;
+              const a=(1-Math.abs(row-r)/2.6)*0.34*(HP.spec/0.42); if(a<=0.01) continue;
+              const w=Math.round(78+r*r*1.25), sw=14+r, x0=clamp(Math.round(rx-sw),hx-w+2,hx+w-2), x1=clamp(Math.round(rx+sw),hx-w+2,hx+w-2);
+              if(x1>x0){ outRc.fillStyle=rgbs([255,190,105],a); outRc.fillRect(x0,RH-13+r,x1-x0,1); }
+            }
+          }
+        }
+      }
+    } else {
+      const bKey=sg.mix<0.5?sg.b:sg.nb, B=BIOMES[bKey];
+      if(B.lamp && ENV.lamps){
+        const baseSp=B.lamp*SEG, sp=B.curb?baseSp/2:baseSp;
+        const m=((road.pos%sp)+sp)%sp, dL=sp-m;
+        if(dL<13.5 && dL>0.4){
+          const u=1-(dL-0.4)/13.1, row=u*12;
+          const idx=Math.ceil(road.pos/sp);
+          const side=bKey==="coast"?1:(bKey==="city"&&(idx&1)?1:-1);
+          const lx=side*5.7, rx=hx+(lx-road.camX)*(5.5+u*4.5);
+          const lc=B.lampC[2]>0.9?[175,210,255]:[255,180,90];
+          for(let di=-2;di<=2;di++){
+            const r=Math.round(row)+di; if(r<0||r>12) continue;
+            const a=(1-Math.abs(row-r)/2.7)*0.30*(HP.spec/0.42); if(a<=0.01) continue;
+            const w=Math.round(78+r*r*1.25), sw=18+r*1.3, x0=clamp(Math.round(rx-sw),hx-w+2,hx+w-2), x1=clamp(Math.round(rx+sw),hx-w+2,hx+w-2);
+            if(x1>x0){ outRc.fillStyle=rgbs(lc,a); outRc.fillRect(x0,RH-13+r,x1-x0,1); }
+          }
+        }
+      }
+    }
+    // close traffic tail/brake light reflection on the hood nose
+    for(const c of road.cars){
+      const dz=c.pos-road.pos;
+      if(dz>1.2 && dz<16){
+        const k=(1-dz/16)*(c.braking?0.36:0.14)*(0.6+0.7*road.wet);
+        if(k>0.015){
+          const rx=hx+(c.x-road.camX)*(18/Math.max(2,dz));
+          for(let r=0;r<5;r++){
+            const w=Math.round(78+r*r*1.25), sw=14-r*2, x0=clamp(Math.round(rx-sw),hx-w+2,hx+w-2), x1=clamp(Math.round(rx+sw),hx-w+2,hx+w-2);
+            if(x1>x0){ outRc.fillStyle=rgbs([255,48,40],k*(1-r/5)); outRc.fillRect(x0,RH-13+r,x1-x0,1); }
+          }
+        }
+      }
+    }
+    outRc.restore();
+
+    // wet raindrop beads skittering up the hood
+    if(road.wet>0.15 && !sg.tun){
+      outRc.fillStyle=rgbs(mixc(skyRef,[255,255,255],0.65),0.45*road.wet);
+      for(let k=0;k<9;k++){
+        const ph=(hash(k*9.1)+road.pos*0.035*(0.7+(k%3)*0.2))%1;
+        const r=Math.min(12,(ph*13)|0), w=72+r*r*1.15;
+        const bx=Math.round(hx+(hash(k*4.7)*2-1)*w);
+        outRc.fillRect(bx,RH-13+r,1,1);
+      }
+    }
+  }
+
   const OBJS=[];
   let lastNow=0;
   function drawRoad(now){
@@ -1559,13 +1767,14 @@ registerProcessor('engine-synth', EngineProc);`;
     CAM.hy=HZ+shake+road.pitch*CAM.f;
     prune(Math.floor(CAM.s/SEG)-20);
     const hy=Math.round(CAM.hy);
+    rc.setTransform(1,0,0,1,0,ROFF);
     drawSky(now,hy);
     const csg=segAt(Math.floor(CAM.s/SEG));
     if(!csg.tun){ drawBg(BIOMES[csg.b].bg,1-csg.mix,hy); drawBg(BIOMES[csg.nb].bg,csg.mix,hy); }
     // distant haze band down to the ground
-    rc.fillStyle=rgbs(FOGC); rc.fillRect(0,hy,RW,RH-hy);
+    rc.fillStyle=rgbs(FOGC); rc.fillRect(0,hy,RW,RH+ROFF-hy);
     // ground: near -> far, only rows above the current crest line
-    let maxY=RH;
+    let maxY=RH+ROFF;
     const n0=Math.floor((CAM.s+NEAR)/SEG), n1=Math.floor((CAM.s+DRAW)/SEG);
     const clips=new Array(n1-n0+1);
     let A=proj(CAM.s+NEAR,0,0,{}), B={};
@@ -1574,7 +1783,7 @@ registerProcessor('engine-synth', EngineProc);`;
       proj((n+1)*SEG,0,0,B);
       clips[n-n0]=maxY;
       if(B.y<maxY && B.y<A.y){
-        const yBot=Math.min(maxY-1,Math.floor(A.y)), yTop=Math.max(0,Math.ceil(B.y));
+        const yBot=Math.min(maxY-1,Math.floor(A.y)), yTop=Math.max(-ROFF,Math.ceil(B.y));
         for(let y=yBot;y>=yTop;y--){
           const t=(A.y-y)/(A.y-B.y), iz=(1-t)/A.d+t/B.d, z=1/iz;
           scan(y,z,CAM.s+z,CAM.f*iz,A.x+(B.x-A.x)*t,sg);
@@ -1582,7 +1791,7 @@ registerProcessor('engine-synth', EngineProc);`;
         maxY=Math.min(maxY,yTop);
       }
       const T=A; A=B; B=T;
-      if(maxY<=0) break;
+      if(maxY<=-ROFF) break;
     }
     // objects far -> near
     OBJS.length=0;
@@ -1596,24 +1805,26 @@ registerProcessor('engine-synth', EngineProc);`;
       if(o.s+len<CAM.s+NEAR) continue;
       if(o.s<CAM.s+NEAR && !len) continue;
       const k=Math.max(0,Math.floor(o.s/SEG)-n0);
-      CLIP=k<0?RH:k>=clips.length?clips[clips.length-1]:clips[k];
+      CLIP=k<0?RH+ROFF:k>=clips.length?clips[clips.length-1]:clips[k];
       drawObj(o,now);
     }
-    CLIP=RH;
+    CLIP=RH+ROFF;
+    // composite world with crisp pixel-art column-scroll camera roll
+    if(Math.abs(road.roll)<0.0025){
+      outRc.drawImage(worldCan,0,ROFF,RW,RH,0,0,RW,RH);
+    } else {
+      for(let x=0;x<RW;x+=2){
+        const dy=clamp(Math.round((x+1-160)*road.roll),-ROFF,ROFF);
+        outRc.drawImage(worldCan,x,ROFF+dy,2,RH,x,0,2,RH);
+      }
+    }
     if(!ui.paused) speedBlur(kmh,dt);
     drawRain(dt);
-    // hood (driver view)
-    {
-      const L=lightAt(road.pos+1.5,1.5,TMP.sg||csg).map(v=>Math.max(v,0.38)), paint=[226,228,232];
-      for(let i=0;i<13;i++){ const w=78+i*i*1.25, y=RH-13+i;
-        rc.fillStyle=shade(mixc(paint,ENV.hor,0.25+0.25*(1-i/13)),L,0); rc.fillRect(160-w,y,w*2,1); }
-      rc.fillStyle=rgbs(mixc(ENV.mid,[255,255,255],0.4),0.35); rc.fillRect(110,RH-12,100,1);
-      rc.fillStyle="rgba(0,0,0,.35)"; rc.fillRect(82,RH-13,156,1);
-    }
-    if(road.flash>0){ rc.fillStyle="rgba(220,230,255,"+(road.flash*0.35).toFixed(2)+")"; rc.fillRect(0,0,RW,RH); }
-    rc.strokeStyle="#7d8796"; rc.lineWidth=1; rc.strokeRect(1.5,1.5,RW-3,RH-1);
-    rc.strokeStyle="#202936"; rc.strokeRect(4.5,4.5,RW-9,RH-7);
-    if(ui.paused){ rc.fillStyle="rgba(0,0,0,.45)"; rc.fillRect(0,0,RW,RH); }
+    drawHood(csg);
+    if(road.flash>0){ outRc.fillStyle="rgba(220,230,255,"+(road.flash*0.35).toFixed(2)+")"; outRc.fillRect(0,0,RW,RH); }
+    outRc.strokeStyle="#7d8796"; outRc.lineWidth=1; outRc.strokeRect(1.5,1.5,RW-3,RH-1);
+    outRc.strokeStyle="#202936"; outRc.strokeRect(4.5,4.5,RW-9,RH-7);
+    if(ui.paused){ outRc.fillStyle="rgba(0,0,0,.45)"; outRc.fillRect(0,0,RW,RH); }
   }
 
   /* ============================== TRAFFIC GAME ==============================
@@ -1682,9 +1893,10 @@ registerProcessor('engine-synth', EngineProc);`;
   function restartRun(){
     ui.failed=false; failEl.classList.remove("show");
     road.cars=[]; road.spawnT=3; ui.runKm=0;
-    S.v=0; S.lock=false; S.pedal=0; S.brake=0;
+    S.v=0; S.vw=0; S.ax=0; S.slip=0; S.skid=0; S.tcs=0; S.abs=0; S.lock=false; S.pedal=0; S.brake=0;
     if(S.engine==="running"){ S.w=S.P.idle*Math.PI/30; S.rpm=S.P.idle; }
-    road.camX=road.lane?1.8:-1.8; road.latV=0; road.changing=false;
+    road.camX=road.lane?1.8:-1.8; road.latV=0; road.latA=0; road.changing=false;
+    road.pitch=0; road.pitchV=0; road.roll=0; road.rollV=0;
     keys.clear();
   }
   failEl.addEventListener("pointerdown",e=>{ e.preventDefault(); if(ui.failT>0.8) restartRun(); });
@@ -1864,7 +2076,9 @@ registerProcessor('engine-synth', EngineProc);`;
       chat:["อยากกินชาไข่มุกจัง","เปิดเพลงหน่อยสิ~","โมจิชอบเที่ยวกับเธอที่สุด!","ร้องเพลงกันเถอะ ลัลล้า~","รู้มั้ย เทอร์โบหมุนเป็นแสนรอบเลยน้า","ขับดีจัง เก่งๆ","งุงิ~ ปุ๊ๆ","แวะปั๊มซื้อขนมได้มั้ย","ง่วงต้องพักน้า","เสียงท่อนี่แหละความสุข","วิวสวยมากเลยอ่ะ","ไปไหนต่อดีน้า~","โมจินั่งตรงนี้ดูทางให้น้า"],
       hum:["♪ ลัลลา~","♫ ตู้ดู้ดู~","♪ ฮึมๆ~"],
       settle:["จอดสนิท~","หยุดนุ่มมาก!"], love:["รักเธอน้า~","กอดหน่อย~","♥"],
-      tuneUp:["แรงขึ้นแล้ว!","จูนแล้ว ม้าเพิ่มเพียบ!","บูสต์มากขึ้น ตื่นเต้นจัง~","ระวังหลังติดเบาะน้า!"], tuneStock:["กลับเป็นเดิมแล้ว~","ขับชิลๆ แบบเดิมก็ดีน้า"]
+      tuneUp:["แรงขึ้นแล้ว!","จูนแล้ว ม้าเพิ่มเพียบ!","บูสต์มากขึ้น ตื่นเต้นจัง~","ระวังหลังติดเบาะน้า!"], tuneStock:["กลับเป็นเดิมแล้ว~","ขับชิลๆ แบบเดิมก็ดีน้า"],
+      spin:["ว้าย ล้อฟรีเลย!","เอี๊ยดดด~ ถนนลื่นอ่ะ!","ยางร้องแล้วน้า!"], cam:["เทคเปิดแล้ววว!","รอบปลายดึงจังเลย!","เสียงแคมซิ่งมาแล้ว~"],
+      paint:["สีใหม่สวยจัง~","เงาวิ้งเลยจ้า!","สีนี้เท่มากอ่ะ~"], corner:["โอ๊ะ โค้งแรงจัง~","เอียงตามโค้งเลย!","ฮึบๆ เกาะโค้งน้า~"]
     },
     en:{
       wake:["I'm up! road trip!","seatbelt on?","Mochi ready!","hear the fuel pump?"],
@@ -1911,7 +2125,9 @@ registerProcessor('engine-synth', EngineProc);`;
       chat:["I want bubble tea","music please~","I love road trips with you!","you drive so well","snack stop?","that exhaust note…","nice view!"],
       hum:["♪ la la~","♫ doo doo~","♪ hmm hmm~"],
       settle:["nice stop~"], love:["love ya~","hug?","♥"],
-      tuneUp:["more power!","tuned! so many horses!","more boost~"], tuneStock:["back to stock~","comfy stock"]
+      tuneUp:["more power!","tuned! so many horses!","more boost~"], tuneStock:["back to stock~","comfy stock"],
+      spin:["wheelspin!!","squeal~ slippery!","tyres spinning!"], cam:["on cam!!","top-end pull!","hear that cam~!"],
+      paint:["ooh shiny paint~","looks so clean!","nice colour!"], corner:["woah, big curve~","leaning in!","hug that apex~"]
     }
   };
   const lastLine={};
@@ -1921,9 +2137,9 @@ registerProcessor('engine-synth', EngineProc);`;
     lastLine[cat]=t; return n!=null?t.replace("{n}",n):t;
   }
   const mo={ x:0.83, y:0.03, t:0, base:"neutral", baseCand:"neutral", candT:0, dwell:0, face:"neutral", eyes:"dot", mouth:"cat", brow:"", fx:"",
-    react:null, blink:0, blinkT:2, lx:0, ly:0, lookT:2, sq:0, sqV:0, lean:0, acc:0, lastV:0, floatY:0, hop:0, hopV:0, held:false, shake:false,
+    react:null, blink:0, blinkT:2, lx:0, ly:0, lookT:2, sq:0, sqV:0, lean:0, leanV:0, acc:0, lastV:0, floatY:0, hop:0, hopV:0, held:false, shake:false,
     bubbleT:0, sayCool:0, prio:0, txt:"", shown:0, talkT:0, chatT:12, idleT:6, act:null, actT:0, stopT:0, pokes:[], shakeE:0,
-    lastBiome:"", lastTun:0, lastRain:0, lastHour:-1, lastKm:0, ign:false, run:false };
+    lastBiome:"", lastTun:0, lastRain:0, lastHour:-1, lastKm:0, ign:false, run:false, wasCam:false, spinAt:0, camAt:0, crnAt:0 };
   function setFace(f){
     const F=FACES[f]||FACES.neutral;
     mo.face=f; mo.eyes=pick(F.eyes); mo.mouth=pick(F.mouth); mo.brow=F.brow||""; mo.fx=F.fx||"";
@@ -1946,11 +2162,12 @@ registerProcessor('engine-synth', EngineProc);`;
     if(cat) say(cat,prio,n);
   }
   onSimEvent=ev=>{
-    if(!S.ignition && ev.type!=="refuel") return;
+    if(!S.ignition && ev.type!=="refuel" && ev.type!=="paint") return;
     switch(ev.type){
       case "bov": if(Math.random()<0.75) react("excited",1.3,"bov",1); break;
       case "pop": if(Math.random()<0.25) react(Math.random()<0.5?"shock":"excited",0.9,"pop",1); break;
-      case "thump": if(ev.amt<0.3){ if(Math.random()<0.35) react("cool",0.8,"shift",0); else mo.sqV+=ev.amt*3; } else react("content",0.9,Math.random()<0.5?"clunk":null,0); mo.sqV+=ev.amt*3; break;
+      case "thump": road.pitchV-=(ev.amt<0.3?0.13:0.18)/(S.P.susp||1);
+        if(ev.amt<0.3){ if(Math.random()<0.35) react("cool",0.8,"shift",0); else mo.sqV+=ev.amt*3; } else react("content",0.9,Math.random()<0.5?"clunk":null,0); mo.sqV+=ev.amt*3; break;
       case "lever": if(mo.sayCool<1.5 && !mo.talkT){ bubble.textContent="→ "+S.gear; bubble.classList.add("show"); mo.bubbleT=0.9; mo.txt=""; } break;
       case "refuel": react("yum",1.6,"yum",2); break;
       case "solenoid": react("shock",0.8,"crank",1); break;
@@ -1961,6 +2178,7 @@ registerProcessor('engine-synth', EngineProc);`;
       case "settle": if(Math.random()<0.2) react("content",1,"settle",0); break;
       case "msg": react("curious",1.4,null,1); break;
       case "tune": react(ev.stage?"excited":"content",1.6,ev.stage?"tuneUp":"tuneStock",2); break;
+      case "paint": react("love",1.4,"paint",1); break;
     }
   };
   function baseMood(){
@@ -2002,6 +2220,10 @@ registerProcessor('engine-synth', EngineProc);`;
     const km=Math.floor(ui.runKm);
     if(km>mo.lastKm){ mo.lastKm=km; react("proud",1.8,"km",1,km); }
     if(km<mo.lastKm) mo.lastKm=km;
+    if(S.skid>0.42 && S.slip>0.18 && mo.t>mo.spinAt){ mo.spinAt=mo.t+7; react("shock",1.3,"spin",1); }
+    if(S.camOn && !mo.wasCam && mo.t>mo.camAt){ mo.camAt=mo.t+10; if(Math.random()<0.65) react("excited",1.3,"cam",1); }
+    mo.wasCam=S.camOn;
+    if(Math.abs(road.k*S.v*S.v)>4.0 && mo.t>mo.crnAt){ mo.crnAt=mo.t+11; if(Math.random()<0.55) react("excited",1.3,"corner",1); }
     // traffic awareness
     for(const c of road.cars){
       const dz=c.pos-road.pos, lat=Math.abs(c.x-road.camX);
@@ -2061,9 +2283,11 @@ registerProcessor('engine-synth', EngineProc);`;
     if(mo.bubbleT>0){ mo.bubbleT-=dt; if(mo.bubbleT<=0){ bubble.classList.remove("show"); mo.prio=0; mo.txt=""; } }
     // blinking (sometimes a double blink)
     mo.blinkT-=dt; if(mo.blinkT<=0){ mo.blink=0.12; mo.blinkT=Math.random()<0.2?0.25:1.8+Math.random()*3.6; } mo.blink-=dt;
-    // gaze: indicators first, then cars ahead, then curious glances
+    // gaze: indicators first, then curve apex, then curious glances
+    const crvG=road.k*S.v*S.v;
     mo.lookT-=dt;
     if(ui.left) mo.lx=-1; else if(ui.right) mo.lx=1;
+    else if(Math.abs(crvG)>1.6) mo.lx=crvG>0?1:-1;
     else if(mo.act==="look"){ if(mo.lookT<=0){ mo.lookT=0.5+Math.random()*0.6; mo.lx=pick([-1,1,0]); mo.ly=pick([-1,0]); } }
     else if(mo.lookT<=0){ mo.lookT=1.4+Math.random()*3; mo.lx=pick([-1,0,0,0,1]); mo.ly=S.gear==="R"?1:pick([0,0,0,-1,1]); }
     // jelly squash from longitudinal g, lean from lateral g, hops, tremble
@@ -2078,10 +2302,11 @@ registerProcessor('engine-synth', EngineProc);`;
     mo.sqV+=((target-mo.sq)*110-mo.sqV*7)*dt; mo.sq=clamp(mo.sq+mo.sqV*dt,-0.35,0.45);
     mo.hopV-=22*dt; mo.hop=Math.max(0,mo.hop+mo.hopV*dt); if(mo.hop<=0&&mo.hopV<0){ if(mo.hopV<-2.5) mo.sqV+=1.5; mo.hopV=0; }
     const lat=road.k*S.v*S.v+(road.latA||0);
-    let lt=clamp(-lat*0.18,-1,1);
+    let lt=clamp(-lat*0.34,-1.15,1.15);
     if((FACES[mo.face]||{}).tilt) lt+=Math.sin(mo.t*1.3)*0.35;
     if(mo.act==="wiggle") lt+=Math.sin(mo.t*12)*0.5;
-    mo.lean+=(lt-mo.lean)*Math.min(1,dt*4);
+    mo.leanV+=((lt-mo.lean)*68-mo.leanV*7.5)*dt;
+    mo.lean=clamp(mo.lean+mo.leanV*dt,-1.3,1.3);
     mo.floatY=mo.held?0:Math.round(Math.sin(mo.t*(mo.face==="sleep"?1.1:2.3))*1.4-mo.hop);
     mo.shake=mo.fx.includes("shiver")||!!(FACES[mo.face]||{}).tremble||(S.engine==="running"&&S.rpm>5800)||S.engine==="cranking";
     mo.shakeE=Math.max(0,mo.shakeE-dt*2);
@@ -2101,7 +2326,7 @@ registerProcessor('engine-synth', EngineProc);`;
     const t=mo.t, sq=mo.sq, sxs=1+sq, sys=1-sq*0.85;
     const w=15*sxs, h=12*sys;
     const jit=mo.shake?((((t*30)|0)%2)?1:-1):0;
-    const cx=24+jit, by=37+mo.floatY, cy=by-h, lean=mo.lean*3;
+    const cx=24+jit, by=37+mo.floatY, cy=by-h, lean=mo.lean*3.6;
     const cold=mo.face==="cold", angry=mo.face==="angry";
     const BODY=cold?[236,244,255]:angry?[255,232,232]:[255,243,246], SHADE=cold?[206,220,240]:angry?[246,196,200]:[241,205,216], LINE=[74,47,61];
     MD.fill(0); mask.fill(0);
@@ -2263,11 +2488,15 @@ registerProcessor('engine-synth', EngineProc);`;
   // UI language for everything outside the cluster (the cluster itself stays English like a real car)
   const UI_TXT={
     en:{ settings:"SETTINGS", sound:"SOUND", vol:"VOL", refuel:"REFUEL", oil:"OIL", trip:"TRIP RESET", pause:"PAUSE", keys:"KEYS",
-         pad:"PAD", traffic:"TRAFFIC", tune:"TUNE", vmax:"180 LIMIT", stages:["STOCK","STAGE 1","STAGE 2","STAGE 3"], help:"HELP", full:"FULL", hbrake:"HAND<br>BRAKE", ppause:"PAUSE", pstart:"START",
+         pad:"PAD", traffic:"TRAFFIC", tune:"TUNE", vmax:"180 LIMIT", tcs:"TCS", paint:"PAINT",
+         paints:["WHITE","SILVER","RED","YELLOW","BLUE","CARBON"],
+         stages:["STOCK","STAGE 1","STAGE 2","STAGE 3"], help:"HELP", full:"FULL", hbrake:"HAND<br>BRAKE", ppause:"PAUSE", pstart:"START",
          pbrake:"BRAKE", pgas:"GAS", fuelFull:"FUEL FULL", oilFull:"OIL FULL", trip0:"TRIP 0.0", noAudio:"NO AUDIO", km:"km",
          hint:"<b>I</b> START/STOP &nbsp; <b>↑</b> THROTTLE (+SHIFT = PART) &nbsp; <b>↓</b> BRAKE &nbsp; <b>SPACE</b> HANDBRAKE<br><b>P R N D S L</b> GEAR &nbsp; <b>+ / −</b> MANUAL STEP &nbsp; <b>← →</b> SIGNAL / LANE &nbsp; <b>T</b> TRIP INFO &nbsp; <b>ESC</b> PAUSE" },
     th:{ settings:"ตั้งค่า", sound:"เสียง", vol:"ระดับเสียง", refuel:"เติมน้ำมัน", oil:"เติมน้ำมันเครื่อง", trip:"รีเซ็ตทริป", pause:"หยุดชั่วคราว", keys:"ปุ่มลัด",
-         pad:"จอยสัมผัส", traffic:"รถบนถนน", tune:"จูน", vmax:"ลิมิต 180", stages:["เดิม","สเตจ 1","สเตจ 2","สเตจ 3"], help:"วิธีเล่น", full:"เต็มจอ", hbrake:"เบรกมือ", ppause:"พัก", pstart:"สตาร์ท",
+         pad:"จอยสัมผัส", traffic:"รถบนถนน", tune:"จูน", vmax:"ลิมิต 180", tcs:"กันลื่น TCS", paint:"สีรถ",
+         paints:["ขาว","เงิน","แดง","เหลือง","น้ำเงิน","คาร์บอน"],
+         stages:["เดิม","สเตจ 1","สเตจ 2","สเตจ 3"], help:"วิธีเล่น", full:"เต็มจอ", hbrake:"เบรกมือ", ppause:"พัก", pstart:"สตาร์ท",
          pbrake:"เบรก", pgas:"คันเร่ง", fuelFull:"น้ำมันเต็มถัง", oilFull:"น้ำมันเครื่องเต็ม", trip0:"ทริป 0.0", noAudio:"ไม่มีเสียง", km:"กม.",
          hint:"<b>I</b> สตาร์ท/ดับเครื่อง &nbsp; <b>↑</b> คันเร่ง (+SHIFT = เบาๆ) &nbsp; <b>↓</b> เบรก &nbsp; <b>SPACE</b> เบรกมือ<br><b>P R N D S L</b> เกียร์ &nbsp; <b>+ / −</b> เปลี่ยนสเต็ปเอง &nbsp; <b>← →</b> ไฟเลี้ยว/เปลี่ยนเลน &nbsp; <b>T</b> ข้อมูลทริป &nbsp; <b>ESC</b> หยุดชั่วคราว" }
   };
@@ -2279,6 +2508,7 @@ registerProcessor('engine-synth', EngineProc);`;
     });
     hintEl.innerHTML=tr("hint");
     showTune();
+    showPaint();
     setCluster(ui.cluster,false);
     if(ui.failed) failEl.textContent=ui.runKm.toFixed(1)+" "+tr("km");
     if(soundButton.classList.contains("on")===false && !window.AudioContext && !window.webkitAudioContext) setSoundUI(false,tr("noAudio"));
@@ -2305,6 +2535,17 @@ registerProcessor('engine-synth', EngineProc);`;
   S.P.vmax=(()=>{ try{ return localStorage.getItem("mdc-vmax")==="1"?180:0; }catch(e){ return 0; } })();
   vmaxBtn.classList.toggle("on",!!S.P.vmax);
   vmaxBtn.addEventListener("click",()=>{ S.P.vmax=S.P.vmax?0:180; vmaxBtn.classList.toggle("on",!!S.P.vmax); try{ localStorage.setItem("mdc-vmax",S.P.vmax?"1":"0"); }catch(e){} });
+  const tcsBtn=$("btnTcs");
+  S.tcsOn=(()=>{ try{ return localStorage.getItem("mdc-tcs")!=="off"; }catch(e){ return true; } })();
+  tcsBtn.classList.toggle("on",S.tcsOn);
+  tcsBtn.addEventListener("click",()=>{ S.tcsOn=!S.tcsOn; tcsBtn.classList.toggle("on",S.tcsOn); try{ localStorage.setItem("mdc-tcs",S.tcsOn?"on":"off"); }catch(e){} });
+  ui.paint=(()=>{ try{ const v=+localStorage.getItem("mdc-paint"); return v>=0&&v<HOOD_PAINTS.length?v:0; }catch(e){ return 0; } })();
+  function showPaint(){ $("paintName").textContent=tr("paints")[ui.paint]; }
+  $("btnPaint").addEventListener("click",()=>{
+    ui.paint=(ui.paint+1)%HOOD_PAINTS.length;
+    try{ localStorage.setItem("mdc-paint",ui.paint); }catch(e){}
+    showPaint(); onSimEvent({type:"paint"});
+  });
   function toggle(id,fn){ const b=$(id); b.addEventListener("click",()=>{ const on=!b.classList.contains("on"); b.classList.toggle("on",on); fn(on); }); return b; }
   const pauseBtn=toggle("btnPause",on=>{ ui.paused=on; });
   const trafficBtn=$("btnTraffic"); trafficBtn.classList.toggle("on",ui.traffic);
@@ -2614,10 +2855,13 @@ registerProcessor('engine-synth', EngineProc);`;
     slot(236,24,"TRB",bulb||ign&&run&&S.map>1.02,"#4fb3ff");
     slot(258,24,"REV",bulb||ign&&S.limiter&&blinkOn,"#ff3b3b");
     slot(280,24,"▶",ign&&sig(ui.right),"#2bff6a");
+    slot(225,38,"CAM",bulb&&S.P.cam>0||ign&&run&&S.camOn,"#2bff6a");
     slot(247,38,"ECO",bulb||ign&&run&&S.lph>0&&S.v>3&&(S.v*3.6)/S.lph>16,"#2bff6a");
     slot(269,38,"FUEL",bulb||ign&&ui.lowFuel,"#ffb72b");
+    slot(78,173,"ABS",bulb||ign&&S.abs>0&&blinkOn,"#ffb72b");
     slot(100,173,"TC",ign&&run&&S.lock,"#2bff6a");
     slot(202,173,"STEP",ign&&run&&(S.dstep||S.manual||S.gear==="S"),"#ffb72b");
+    slot(223,173,"TCS",bulb||ign&&(!S.tcsOn||S.tcs>0&&blinkOn),"#ffb72b");
 
     // ---- backlit gear indicator under the speedo
     gearWindow(ign);
@@ -2693,6 +2937,9 @@ registerProcessor('engine-synth', EngineProc);`;
     lamp(58,118,"ECO",bulb||ign&&run&&S.lph>0&&S.v>3&&(S.v*3.6)/S.lph>16,C.green);
     lamp(26,130,"COLD",bulb||ign&&S.coolant<50,"#3f8cff");
     lamp(58,130,"FUEL",bulb||ign&&ui.lowFuel,C.amber);
+    lamp(264,94,"TCS",bulb||ign&&(!S.tcsOn||S.tcs>0&&blinkOn),C.amber);
+    lamp(264,106,"ABS",bulb||ign&&S.abs>0&&blinkOn,C.amber);
+    lamp(264,118,"CAM",bulb&&S.P.cam>0||ign&&run&&S.camOn,C.green);
 
     // transmission info
     const kmh=S.v*3.6;
@@ -2960,8 +3207,8 @@ registerProcessor('engine-synth', EngineProc);`;
       const n=Math.max(1,Math.ceil(dt/0.004));
       for(let i=0;i<n;i++) sim.step(dt/n);
       S.sweepT+=dt;
-      // needles: damped springs with a touch of overshoot; the speedo over-reads ~2% like a real one
-      const spT=Math.abs(S.v*3.6)*1.02, rT=S.rpm, sub=4, h4=dt/sub;
+      // needles: damped springs with a touch of overshoot; VSS reads driven front wheels (+2% over-read)
+      const spT=Math.abs(S.vw*3.6)*1.02, rT=S.rpm, sub=4, h4=dt/sub;
       for(let i=0;i<sub;i++){
         ui.spV+=((spT-ui.dispSpeed)*130-2*0.7*11.4*ui.spV)*h4; ui.dispSpeed+=ui.spV*h4;
         ui.rpmV+=((rT-ui.dispRpm)*480-2*0.68*21.9*ui.rpmV)*h4; ui.dispRpm+=ui.rpmV*h4;
@@ -2997,7 +3244,8 @@ registerProcessor('engine-synth', EngineProc);`;
         ign:S.ignition?1:0, brake:S.brake, cold:clamp((50-S.coolant)/30,0,1),
         crankP:S.engine==="cranking"?clamp(S.crankT/0.65,0,1):0, rev:S.gear==="R"&&S.ignition?1:0,
         wg:run&&S.thr>0.55?clamp((S.map-1-0.78*(S.gear==="S"||S.manual?1:0.9))/0.15,0,1):0,
-        rain:road.rain*(1-road.tunnel), tunnel:road.tunnel
+        rain:road.rain*(1-road.tunnel), tunnel:road.tunnel,
+        skid:run||Math.abs(S.v)>1?S.skid:0, cam:S.camOn?S.P.cam*6:0
       });
     }
     draw(now);

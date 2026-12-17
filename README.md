@@ -42,7 +42,7 @@ To drive off: press `I`, wait for idle, hold `↓` and press `D`, then hold `↑
 
 ## The road
 
-- The view is from the driver's seat, looking over the hood.
+- The view is from the driver's seat, looking over the hood, with spring-damped body pitch, cornering roll, and environment reflections sweeping across the hood (**PAINT** in settings cycles JDM hood colours, including carbon weave).
 - A segment-based 3D road with real curves and hills: crests hide what is behind them, and uphill or downhill grades slow or push the car.
 - Scenery changes at random every 1 to 3 km between fields, mountain forest with tunnels, city, coast, Thai rice paddies and highway, crossfading between them.
 - A day clock starts at your local time and runs one game minute per second, with sunrise, sunset, stars, moon and clouds. Rain and thunderstorms come and go and leave the road wet.
@@ -56,11 +56,11 @@ To drive off: press `I`, wait for idle, hold `↓` and press `D`, then hold `↑
 | Stage | What it is | Peak | 0–100 km/h | Top speed |
 | --- | --- | --- | --- | --- |
 | Stock | factory | 106 PS | 10.0 s | 193 km/h |
-| Stage 1 | ECU remap: more boost, 6,700 rpm limit | 118 PS | 9.2 s | 201 km/h |
-| Stage 2 | + intake, intercooler, exhaust: more boost and top-end breathing, 7,000 rpm | 140 PS | 7.8 s | 218 km/h |
-| Stage 3 | + big turbo: much more boost and power, but more turbo lag, 7,400 rpm | 163 PS | 6.8 s | 237 km/h |
+| Stage 1 | ECU remap: more boost, 6,700 rpm limit | 117 PS | 9.2 s | 201 km/h |
+| Stage 2 | + intake, intercooler, sport cam & flywheel, firmer suspension, 7,000 rpm | 148 PS | 7.6 s | 222 km/h |
+| Stage 3 | + big turbo, racing flywheel, high-lift cam & coilovers, 7,400 rpm | 179 PS | 6.5 s | 242 km/h |
 
-**180 LIMIT** switches on a Japanese-market style speed limiter that cuts fuel at 180 km/h.
+**180 LIMIT** switches on a Japanese-market style speed limiter that cuts fuel at 180 km/h. **TCS** toggles traction control for front-wheel spin in rain or tuned launches.
 
 ## What is simulated
 
@@ -71,7 +71,7 @@ To drive off: press `I`, wait for idle, hold `↓` and press `D`, then hold `↑
   - `S`: 7-step sport mode.
   - `+` / `-`: manual mode.
   - `L`: holds a low ratio for engine braking.
-- **Vehicle:** mass, rolling resistance, aero drag, brakes, and creep in gear.
+- **Vehicle:** mass, longitudinal load transfer, front tyre slip (wet and cornering grip loss), ABS, TCS, rolling resistance, aero drag, brakes, and creep in gear.
 - **Cluster:** spring-damped needles, a speedo that over-reads by about 2% like a real one, a bulb check at key-on, a buffered temperature gauge, a damped fuel gauge with a low-fuel lamp, a blue cold-engine lamp, a trip computer and a rolling drum odometer. The odometer, trip, fuel and oil level are saved between visits.
 - **Gauges:** coolant and oil temperatures warm up over time. Oil pressure follows rpm and oil temperature. Fuel use is based on engine power. Battery voltage drops while cranking.
 
@@ -82,7 +82,7 @@ There are no audio samples; everything is generated in an AudioWorklet:
 - **Engine:** a sporty turbo four with a straight-through sport exhaust. Firing pulses come through unequal header runners, then header, mid-pipe and tail-pipe resonances, a bright muffler and a cabin drone. Pulse turbulence adds the rasp, the intake hardens past about 5,200 rpm, and idle has a slight lope that is rougher when cold.
 - **Start sequence:** key-on relay click and fuel pump prime, the starter solenoid, ring-gear whine loaded by each compression stroke, coughs as it catches, the starter pinion spinning out, then the flare.
 - **Turbo:** whistle, compressor whoosh, wastegate chatter at full boost, and a blow-off valve with a short flutter. Lifting off hard from high rpm gives JDM-style overrun pops: a very short pressure spike that rings briefly in the exhaust (like a balloon pop), sometimes doubled or tripled, then a short crackle (more in S and manual and on the limiter).
-- **Car:** brake pad hiss and an occasional squeal at low speed, a body settle when you stop, the handbrake ratchet, gear lever detents through the gate, the turn-signal relay tick and tock, a reverse buzzer, CVT whine, and tyre, wind and road-joint thumps.
+- **Car:** slip-driven tyre squeal and wet scrub, brake pad hiss and an occasional squeal at low speed, a body settle when you stop, the handbrake ratchet, gear lever detents through the gate, the turn-signal relay tick and tock, a reverse buzzer, CVT whine, and tyre, wind and road-joint thumps.
 - **World:** rain on the roof, thunder, echo in tunnels and a short cabin reverb.
 
 ## Run locally
