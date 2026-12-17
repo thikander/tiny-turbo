@@ -46,7 +46,7 @@ To drive off: press `I`, wait for idle, hold `↓` and press `D`, then hold `↑
 - A segment-based 3D road with real curves and hills: crests hide what is behind them, and uphill or downhill grades slow or push the car.
 - Scenery changes at random every 1 to 3 km between fields, mountain forest with tunnels, city, coast, Thai rice paddies and highway, crossfading between them.
 - A day clock starts at your local time and runs one game minute per second, with sunrise, sunset, stars, moon and clouds. Rain and thunderstorms come and go and leave the road wet.
-- Light comes from the sky, your headlights, street lamps and tunnel lamps. Cars, buildings and tunnels are drawn as 3D boxes.
+- Light and textures: mipmapped procedural asphalt, shoulders, biome terrain and wet puddles rendered per pixel, with 2D dual headlight cones, radial streetlamp and tunnel pools, directional sun/moon sheen, cast shadows, traffic brake-light ground glow, tunnel portal daylight bleed, and branching lightning in storms. Cars, buildings and tunnels are drawn as 3D boxes with ground contact shadows.
 - Speed blur: above about 50 km/h the edges of the view smear toward the vanishing point, with streaks and a slight vignette that grow with speed.
 
 ## Tuning
