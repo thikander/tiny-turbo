@@ -2143,7 +2143,7 @@ registerProcessor('engine-synth', EngineProc);`;
     CAM.h=CAM_H+shake*0.02;
     CAM.lat=road.camX;
     CAM.hy=HZ+shake*K+road.pitch*CAM.f;
-    prune(Math.floor(CAM.s/SEG)-20);
+    prune(Math.floor(CAM.s/SEG)-28);
     const hy=Math.round(CAM.hy);
     rc.setTransform(1,0,0,1,0,ROFF);
     drawSky(now,hy);
@@ -2253,7 +2253,7 @@ registerProcessor('engine-synth', EngineProc);`;
       c.pos+=c.v*dt;
       if(c.tx!=null){ if(c.yieldT>0) c.yieldT-=dt; else { c.x+=clamp(c.tx-c.x,-1.3*dt,1.3*dt); if(Math.abs(c.tx-c.x)<0.02){ c.x=c.tx; c.lane=c.tlane; c.tx=null; } } }
     }
-    road.cars=cars.filter(c=>c.pos-road.pos<360&&c.pos-road.pos>-40);
+    road.cars=cars.filter(c=>c.pos-road.pos<360&&c.pos-road.pos>-95);
     const kmh=S.v*3.6, want=ui.runKm<0.5?1:Math.min(3,1+Math.floor(ui.runKm/2));
     road.spawnT-=dt;
     if(kmh>15&&road.cars.length<want&&road.spawnT<=0){ spawnCar(); road.spawnT=6+Math.random()*10; }
@@ -3569,7 +3569,7 @@ registerProcessor('engine-synth', EngineProc);`;
     wiperpls:["มองไม่เห็นเลย! เปิดที่ปัดน้ำฝนสิ","ฝนเต็มกระจกแล้วน้า"],
     high:["ไฟสูงสว่างมาก!","ระวังแยงตาคันหน้าน้า"],
     dark:["มืดตึ๊ดตื๋อ! เปิดไฟสิ","มองไม่เห็นทางเลย…"],
-    charm:["เครื่องรางใหม่!","น่ารักจัง~","แกว่งไปแกว่งมา~"]
+    charm:["มิคุน่ารักจัง~","แกว่งดุ๊กดิ๊ก~ ♪","ทวินเทลปลิวเลย!","มิคุจัง~ ♥"]
   });
   Object.assign(LINES.en,{
     honk:["HONK!","why the horn~","move over!","that was loud!"],
@@ -3582,7 +3582,7 @@ registerProcessor('engine-synth', EngineProc);`;
     wiperpls:["can't see! wipers please","the glass is all rain"],
     high:["high beams!","don't dazzle the car ahead"],
     dark:["it's so dark! lights on","I can't see the road…"],
-    charm:["new charm!","so cute~","swing swing~"]
+    charm:["Miku~ ♪","so cute~","twintails swinging!","Hatsune Miku ♥"]
   });
 
   // ---- small helpers
@@ -3702,8 +3702,13 @@ registerProcessor('engine-synth', EngineProc);`;
   }
 
   // ---- state that lives only in the cabin
-  const cab={ steer:0, charmA:0, charmV:0, charmB:0, charmBV:0, lastV:0, accF:0,
+  const cab={ steer:0, charmA:0, charmV:0, charmB:0, charmBV:0, charmBodyA:0, charmBodyV:0,
+    charmTwist:0, charmTwistV:0, charmY:0, charmYV:0, tailA:0, tailV:0,
+    lastV:0, accF:0, lastBump:0,
     wipA:[178,178], wipDir:0, wipT:0, drops:[], cabinT:null, hornOn:false, keyA:0, gearX:null, hotT:8, nagT:12, lastLights:-1 };
+  { const prev=onSimEvent; onSimEvent=ev=>{ prev(ev);
+      if(ev.type==="thump"){ cab.charmBV+=ev.amt*4.8; cab.charmTwistV+=(Math.random()-0.5)*3.2; }
+      else if(ev.type==="crash"){ cab.charmBV-=14; cab.charmV+=(Math.random()-0.5)*16; cab.charmTwistV+=12; } }; }
   const WIP=[ {px:DX-196, py:272, len:228, top:84}, {px:DX+36, py:272, len:246, top:72} ];
   const outsideT=()=>{ const h=((road.hour%24)+24)%24; return 28+5*Math.sin((h-9)/24*Math.PI*2)-4*road.rain; };
 
@@ -3712,13 +3717,39 @@ registerProcessor('engine-synth', EngineProc);`;
     // steering wheel follows the road curvature and the lane change
     const st=clamp(road.k*2.4*15+road.latV*0.35,-1.4,1.4);
     cab.steer+=(st-cab.steer)*clamp(dt*6,0,1);
-    // charm: a pendulum pushed by sideways and fore-aft acceleration
-    const a=(v-cab.lastV)/Math.max(dt,1e-3); cab.lastV=v; cab.accF+=(a-cab.accF)*clamp(dt*8,0,1);
-    const lat=road.k*v*Math.abs(v)+road.latA, L=0.11;
-    cab.charmV+=(-(9.8/L)*Math.sin(cab.charmA)-2.0*cab.charmV-(lat/L)*Math.cos(cab.charmA))*dt; cab.charmA+=cab.charmV*dt;
-    cab.charmBV+=(-(9.8/L)*Math.sin(cab.charmB)-2.4*cab.charmBV-(cab.accF/L)*Math.cos(cab.charmB))*dt; cab.charmB+=cab.charmBV*dt;
-    if(road.bump>0.9){ cab.charmV+=(Math.random()-0.5)*3; }
-    cab.charmA=clamp(cab.charmA,-1.2,1.2); cab.charmB=clamp(cab.charmB,-0.9,0.9);
+    // charm: realistic 240Hz sub-stepped 3D double-pendulum + torsion + vertical bounce + Miku twin-tail physics
+    const a=(v-cab.lastV)/Math.max(dt,1e-3); cab.lastV=v; cab.accF+=(a-cab.accF)*clamp(dt*9,0,1);
+    const lat=road.k*v*Math.abs(v)+road.latA-9.81*(road.roll||0)*0.45;
+    if(road.bump>0.72 && cab.lastBump<=0.72){
+      cab.charmYV-=1.6+Math.random()*1.4;
+      cab.charmV+=(Math.random()-0.5)*3.4;
+      cab.charmTwistV+=(Math.random()-0.5)*5.5;
+    }
+    cab.lastBump=road.bump;
+    const vib=(S.engine==="cranking"||S.limiter)?(Math.random()-0.5)*4.5:0;
+    const sub=4, h4=dt/sub, g=9.81, L=0.19;
+    for(let i=0;i<sub;i++){
+      // upper lanyard string (lateral A & fore-aft B)
+      const aA=-(g/L)*Math.sin(cab.charmA)-1.25*cab.charmV-((lat+vib)/L)*Math.cos(cab.charmA);
+      const aB=-(g/L)*Math.sin(cab.charmB)-1.65*cab.charmBV-(cab.accF/L)*Math.cos(cab.charmB);
+      cab.charmV+=aA*h4; cab.charmA+=cab.charmV*h4;
+      cab.charmBV+=aB*h4; cab.charmB+=cab.charmBV*h4;
+      // lower charm body hinge (double-pendulum secondary whip relative to string)
+      const relA=cab.charmBodyA-cab.charmA, relV=cab.charmBodyV-cab.charmV;
+      const aBody=-(g/0.075)*Math.sin(cab.charmBodyA)-2.8*relV-24*relA-(lat/0.22)*Math.cos(cab.charmBodyA)*0.35;
+      cab.charmBodyV+=aBody*h4; cab.charmBodyA+=cab.charmBodyV*h4;
+      // torsional yaw twist around string axis
+      const aTw=-9.5*cab.charmTwist-1.5*cab.charmTwistV+0.9*cab.charmV*cab.charmB;
+      cab.charmTwistV+=aTw*h4; cab.charmTwist+=cab.charmTwistV*h4;
+      // vertical string elasticity / bump bounce
+      cab.charmYV+=(-260*cab.charmY-14*cab.charmYV)*h4; cab.charmY+=cab.charmYV*h4;
+      // Miku twin-tails secondary hair pendulum
+      const aTail=-(g/0.095)*Math.sin(cab.tailA)-2.4*cab.tailV+20*(cab.charmBodyA-cab.tailA)-0.55*cab.charmBodyV;
+      cab.tailV+=aTail*h4; cab.tailA+=cab.tailV*h4;
+    }
+    cab.charmA=clamp(cab.charmA,-1.25,1.25); cab.charmB=clamp(cab.charmB,-0.95,0.95);
+    cab.charmBodyA=clamp(cab.charmBodyA,-1.45,1.45); cab.tailA=clamp(cab.tailA,-1.55,1.55);
+    cab.charmTwist=clamp(cab.charmTwist,-1.35,1.35); cab.charmY=clamp(cab.charmY,-0.08,0.08);
     // A/C: compressor load on the engine and cabin temperature
     const run=S.engine==="running";
     S.acLoad=v4.ac&&run&&S.runT>2.5?4.5+v4.fan*0.6:0;   // the compressor cuts in a moment after start
@@ -3811,42 +3842,182 @@ registerProcessor('engine-synth', EngineProc);`;
     const sb=ck.createLinearGradient(0,0,0,34); sb.addColorStop(0,"rgba(18,60,96,.45)"); sb.addColorStop(1,"rgba(18,60,96,0)");
     ck.fillStyle=sb; ck.fillRect(0,0,CW,34);
   }
+  const MPQ={};
   function mirror(now){
-    const mx=273, my=6, mw=150, mh=34;
+    const mx=273, my=6, mw=150, mh=34, xL=mx-mw/2, xR=mx+mw/2;
     cr(mx-2,0,4,my+2,ic([20,22,28]));
-    crr(mx-mw/2-3,my-3,mw+6,mh+6,7); ck.fillStyle=ic([22,25,31]); ck.fill(); ck.strokeStyle=ic([52,58,70]); ck.lineWidth=1; ck.stroke();
-    ck.save(); crr(mx-mw/2,my,mw,mh,5); ck.clip();
-    const sky=ck.createLinearGradient(0,my,0,my+mh*0.55); sky.addColorStop(0,rgbs(ENV.top)); sky.addColorStop(1,rgbs(ENV.hor));
-    ck.fillStyle=sky; ck.fillRect(mx-mw/2,my,mw,mh);
-    const gy=my+mh*0.55, gnd=BIOMES[road.biome]?BIOMES[road.biome].g[0]:[80,120,60], a=ENV.amb;
-    ck.fillStyle=rgbs(gnd.map((c,i)=>c*a[i]*0.8)); ck.fillRect(mx-mw/2,gy,mw,mh);
-    ck.fillStyle=rgbs([70*a[0],72*a[1],78*a[2]]); ck.beginPath(); ck.moveTo(mx-2,gy); ck.lineTo(mx+2,gy); ck.lineTo(mx+46,my+mh); ck.lineTo(mx-46,my+mh); ck.closePath(); ck.fill();
-    ck.fillStyle=rgbs([230*a[0],230*a[1],220*a[2]],0.8);
-    for(let k=0;k<4;k++){ const ph=((road.pos*0.08+k/4)%1+1)%1, yy=gy+ph*ph*(mh*0.45), ww=0.6+ph*2.2; ck.fillRect(mx+8*ph-ww/2,yy,ww,1+ph*2); }
-    if(ENV.night>0.35 && ((now/9000)%1)<0.45){ cglow("#fff2cc",4,()=>{ cr(mx-9,gy+3,3,2,"#fff6d8"); cr(mx+1,gy+3,3,2,"#fff6d8"); }); }
-    ck.fillStyle="rgba(0,0,0,.28)"; ck.fillRect(mx-mw/2,my,mw,mh);
-    ck.fillStyle="rgba(255,255,255,.08)"; ck.beginPath(); ck.moveTo(mx-mw/2+20,my); ck.lineTo(mx-mw/2+44,my); ck.lineTo(mx-mw/2+14,my+mh); ck.lineTo(mx-mw/2-10,my+mh); ck.closePath(); ck.fill();
+    crr(xL-3,my-3,mw+6,mh+6,7); ck.fillStyle=ic([22,25,31]); ck.fill(); ck.strokeStyle=ic([52,58,70]); ck.lineWidth=1; ck.stroke();
+    ck.save(); crr(xL,my,mw,mh,5); ck.clip();
+
+    // ---- REAL REARWARD PROJECTION (curves, hills, lane offset, tunnels, streetlamps & overtaken cars)
+    const mf=48, mEye=1.25, mHy=my+mh*0.48-road.pitch*42;
+    const mProj=(d,x,y)=>{
+      at(CAM.s-d,MPQ);
+      const xr=(MPQ.X-CAM.X)+CAM.th*d, yr=(MPQ.Y-CAM.Y)+CAM.g*d, sc=mf/d;
+      return [mx+(xr+x-CAM.lat)*sc, mHy+(mEye-yr-y)*sc, sc, MPQ.sg];
+    };
+    const sky=ck.createLinearGradient(0,my,0,clamp(mHy+2,my+4,my+mh));
+    sky.addColorStop(0,rgbs(ENV.top)); sky.addColorStop(1,rgbs(ENV.hor));
+    ck.fillStyle=sky; ck.fillRect(xL,my,mw,mh);
+    // distant rear horizon ground fill
+    const csgR=segAt(Math.floor((CAM.s-4)/SEG));
+    const amb=ENV.amb;
+    const baseG=BIOMES[csgR.b]?BIOMES[csgR.b].g[0]:[76,118,58];
+    ck.fillStyle=rgbs(csgR.tun?[26,24,22]:baseG.map((c,i)=>c*amb[i]*0.78));
+    ck.fillRect(xL,mHy,mw,my+mh-mHy+2);
+
+    // rearward road segments far -> near (d = 88 m down to 2.4 m)
+    const DSTEPS=[88,68,52,40,31,24,18.5,14.2,11,8.5,6.6,5.1,3.9,3.0,2.3];
+    for(let i=0;i<DSTEPS.length-1;i++){
+      const dF=DSTEPS[i], dN=DSTEPS[i+1], sMid=CAM.s-(dF+dN)*0.5;
+      const pFL=mProj(dF,-3.6,0), pFR=mProj(dF,3.6,0), pNL=mProj(dN,-3.6,0), pNR=mProj(dN,3.6,0);
+      const sg=pNL[3], fg=clamp((dF-18)/95,0,0.82), pal=palOf(sg);
+      const lit=sg.tun?[0.75,0.48,0.24]:amb;
+      const mixF=(c,L)=>rgbs([c[0]*L[0]*(1-fg)+FOGC[0]*fg, c[1]*L[1]*(1-fg)+FOGC[1]*fg, c[2]*L[2]*(1-fg)+FOGC[2]*fg]);
+      // ground band
+      if(!sg.tun && pNL[1]>pFL[1]){
+        ck.fillStyle=mixF(pal.g[0],lit); ck.fillRect(xL,pFL[1],mw,pNL[1]-pFL[1]+1);
+      } else if(sg.tun){
+        // tunnel ceiling & side walls receding behind us
+        const tFL=mProj(dF,-5.6,5.2), tFR=mProj(dF,5.6,5.2), tNL=mProj(dN,-5.6,5.2), tNR=mProj(dN,5.6,5.2);
+        ck.fillStyle=mixF([48,46,44],lit);
+        ck.beginPath(); ck.moveTo(xL,my); ck.lineTo(xR,my); ck.lineTo(xR,tNR[1]); ck.lineTo(tFR[0],tFR[1]); ck.lineTo(tFL[0],tFL[1]); ck.lineTo(xL,tNL[1]); ck.closePath(); ck.fill();
+        ck.fillStyle=mixF([112,108,102],lit);
+        ck.beginPath(); ck.moveTo(xL,tNL[1]); ck.lineTo(tFL[0],tFL[1]); ck.lineTo(pFL[0],pFL[1]); ck.lineTo(xL,pNL[1]); ck.closePath(); ck.fill();
+        ck.beginPath(); ck.moveTo(xR,tNR[1]); ck.lineTo(tFR[0],tFR[1]); ck.lineTo(pFR[0],pFR[1]); ck.lineTo(xR,pNR[1]); ck.closePath(); ck.fill();
+        if((((sMid%8)+8)%8)<2.2){
+          const qL=mProj((dF+dN)*0.5,-2.4,5.0), qR=mProj((dF+dN)*0.5,2.4,5.0);
+          cglow("#ff9838",3,()=>{ cr(qL[0]-1,qL[1],2,1,"#ffd088"); cr(qR[0]-1,qR[1],2,1,"#ffd088"); });
+        }
+      }
+      // road asphalt quad
+      const rdBase=road.wet>0.15?pal.rd[0].map(v=>v*(1-0.25*road.wet)):pal.rd[0];
+      ck.fillStyle=mixF(rdBase,lit);
+      ck.beginPath(); ck.moveTo(pFL[0],pFL[1]); ck.lineTo(pFR[0],pFR[1]); ck.lineTo(pNR[0],pNR[1]); ck.lineTo(pNL[0],pNL[1]); ck.closePath(); ck.fill();
+      // white edge lines + dashed centre line
+      ck.strokeStyle=mixF([220,220,210],lit); ck.lineWidth=Math.max(0.7,pNL[2]*0.12);
+      ck.beginPath(); ck.moveTo(pFL[0],pFL[1]); ck.lineTo(pNL[0],pNL[1]); ck.moveTo(pFR[0],pFR[1]); ck.lineTo(pNR[0],pNR[1]); ck.stroke();
+      if(sg.tun || (((sMid%12)+12)%12)<4.8){
+        const pFC=mProj(dF,0,0), pNC=mProj(dN,0,0);
+        ck.beginPath(); ck.moveTo(pFC[0],pFC[1]); ck.lineTo(pNC[0],pNC[1]); ck.stroke();
+      }
+      // receding streetlamps at night
+      const bKey=sg.mix<0.5?sg.b:sg.nb, B=BIOMES[bKey];
+      if(!sg.tun && B.lamp && ENV.lamps){
+        const sp=B.lamp*SEG/(B.curb?2:1);
+        if((((sMid%sp)+sp)%sp)<3.2){
+          const side=bKey==="coast"?1:-1, ql=mProj((dF+dN)*0.5,side*4.6,7.4);
+          const lc=B.lampC[2]>0.9?"#b8dcff":"#ffc878";
+          cglow(lc,3,()=>cr(ql[0]-1,ql[1],2,1,lc));
+        }
+      }
+    }
+
+    // REAL traffic cars behind us (overtaken cars receding in their true lane with headlights!)
+    const rearCars=road.cars.filter(c=>c.pos-CAM.s<-1.4 && c.pos-CAM.s>-92).sort((a,b)=>a.pos-b.pos);
+    const hlOn=ENV.night>0.22||road.rain>0.3||road.tunnel>0.45;
+    for(const c of rearCars){
+      const d=CAM.s-c.pos, D=CARDIM[c.type], fg=clamp((d-15)/90,0,0.8);
+      const p0=mProj(d,c.x-D.w/2,D.y0), p1=mProj(d,c.x+D.w/2,D.y1), pTop=mProj(d,c.x,D.cy||D.y1);
+      const w=Math.max(2,p1[0]-p0[0]), h=Math.max(1.5,p0[1]-p1[1]);
+      // car body & windshield
+      ck.fillStyle=rgbs(c.paint.map((v,i)=>v*amb[i]*(1-fg)+FOGC[i]*fg));
+      ck.fillRect(p0[0],p1[1],w,h);
+      if(D.cy>0){ ck.fillStyle=rgbs([24*amb[0],30*amb[1],42*amb[2]]); ck.fillRect(p0[0]+w*0.12,pTop[1],w*0.76,Math.max(1,p1[1]-pTop[1])); }
+      // front headlights facing us in the rear-view mirror!
+      if(hlOn){
+        const ly=p1[1]+h*0.42, hw=Math.max(1.2,w*0.16), glA=clamp(1-d/85,0.2,1);
+        cglow("#fff2c2",Math.max(2,p0[2]*0.9),()=>{
+          ck.fillStyle="rgba(255,248,220,"+glA.toFixed(2)+")";
+          ck.fillRect(p0[0]+w*0.08,ly,hw,Math.max(1,h*0.32));
+          ck.fillRect(p1[0]-w*0.08-hw,ly,hw,Math.max(1,h*0.32));
+        });
+      }
+    }
+
+    // subtle rear-window C-pillar edge vignette, defroster lines, night auto-dim & glass sheen
+    ck.fillStyle=ENV.night>0.35?"rgba(6,16,24,.30)":"rgba(0,0,0,.18)"; ck.fillRect(xL,my,mw,mh);
+    ck.fillStyle="rgba(165,92,52,.15)";
+    for(let k=1;k<=3;k++) ck.fillRect(xL+8,my+mh*k/4,mw-16,1);
+    const cgL=ck.createLinearGradient(xL,0,xL+18,0); cgL.addColorStop(0,"rgba(8,10,14,.62)"); cgL.addColorStop(1,"rgba(8,10,14,0)");
+    ck.fillStyle=cgL; ck.fillRect(xL,my,18,mh);
+    const cgR=ck.createLinearGradient(xR-18,0,xR,0); cgR.addColorStop(0,"rgba(8,10,14,0)"); cgR.addColorStop(1,"rgba(8,10,14,.62)");
+    ck.fillStyle=cgR; ck.fillRect(xR-18,my,18,mh);
+    ck.fillStyle="rgba(255,255,255,.08)"; ck.beginPath(); ck.moveTo(xL+20,my); ck.lineTo(xL+44,my); ck.lineTo(xL+14,my+mh); ck.lineTo(xL-10,my+mh); ck.closePath(); ck.fill();
     ck.restore();
-    // charm on its string
-    const px=mx, py=my+mh+3, Ls=30*Math.cos(cab.charmB)+8, ex=px+Math.sin(cab.charmA)*Ls, ey=py+Math.cos(cab.charmA)*Ls;
-    ck.strokeStyle=["#d43848","#d6dce4","#c9a24a","#ff9db5"][v4.charm]; ck.lineWidth=1; ck.beginPath(); ck.moveTo(px,py); ck.lineTo(ex,ey); ck.stroke();
-    ck.save(); ck.translate(ex,ey); ck.rotate(-cab.charmA*0.6); const sc=1-cab.charmB*0.25; ck.scale(sc,sc);
-    const lit=cabL>0.4?1:0.75, c=(r,g,b)=>"rgb("+((r*lit)|0)+","+((g*lit)|0)+","+((b*lit)|0)+")";
-    if(v4.charm===0){ // omamori
-      ck.fillStyle=c(200,40,56); ck.fillRect(-6,0,12,16); ck.strokeStyle=c(255,184,77); ck.strokeRect(-5.5,0.5,11,15);
-      ck.fillStyle=c(255,210,102); ck.fillRect(-4,3,8,1); ck.fillStyle=c(255,242,224); ck.fillRect(-3,6,6,6); ck.fillStyle=c(200,40,56); ck.fillRect(-1,8,2,2);
-      ck.fillStyle=c(255,184,77); ck.fillRect(-1,16,2,4);
-    } else if(v4.charm===1){ // pine tree air freshener
-      ck.fillStyle=c(34,168,84); ck.beginPath(); ck.moveTo(0,0); ck.lineTo(-7,9); ck.lineTo(-3,9); ck.lineTo(-8,16); ck.lineTo(8,16); ck.lineTo(3,9); ck.lineTo(7,9); ck.closePath(); ck.fill();
-      ck.fillStyle=c(138,90,50); ck.fillRect(-1,16,2,4);
-    } else if(v4.charm===2){ // tiny turbo
-      ck.fillStyle=c(184,194,208); ck.beginPath(); ck.arc(0,8,7,0,Math.PI*2); ck.fill();
-      ck.fillStyle=c(32,39,51); ck.beginPath(); ck.arc(0,8,3.5,0,Math.PI*2); ck.fill();
-      ck.fillStyle=c(154,166,184); ck.fillRect(3,1,7,4);
-      const sp=(now*0.02*(0.3+S.turbo))%6.283; ck.strokeStyle=c(230,236,244); ck.beginPath(); ck.moveTo(0,8); ck.lineTo(Math.cos(sp)*3,8+Math.sin(sp)*3); ck.stroke();
-    } else { // mini mochi plush
-      ck.fillStyle=c(255,243,246); ck.beginPath(); ck.ellipse(0,9,8,7,0,0,Math.PI*2); ck.fill(); ck.strokeStyle=c(74,47,61); ck.stroke();
-      ck.fillStyle=c(43,27,37); ck.fillRect(-4,7,2,2); ck.fillRect(2,7,2,2); ck.fillStyle=c(255,157,181); ck.fillRect(-6,10,2,1); ck.fillRect(4,10,2,1);
+
+    // ---- HATSUNE MIKU CHIBI CHARM (double-pendulum body + swaying twin-tails + 3D twist)
+    const px=mx, py=my+mh+3;
+    const Ls=(28*Math.cos(cab.charmB)+7)*(1+cab.charmY*4.5);
+    const ex=px+Math.sin(cab.charmA)*Ls, ey=py+Math.cos(cab.charmA)*Ls;
+    // slightly curved teal lanyard string
+    const mxS=px+Math.sin(cab.charmA)*Ls*0.52, myS=py+Math.cos(cab.charmA)*Ls*0.52+Math.abs(cab.charmV)*0.25;
+    ck.strokeStyle="#39c5bb"; ck.lineWidth=1.2; ck.beginPath(); ck.moveTo(px,py); ck.quadraticCurveTo(mxS,myS,ex,ey); ck.stroke();
+    // silver jump ring at charm top
+    ck.strokeStyle="#c8d2dc"; ck.lineWidth=1; ck.beginPath(); ck.arc(ex,ey,1.6,0,Math.PI*2); ck.stroke();
+
+    ck.save();
+    ck.translate(ex,ey+1);
+    ck.rotate(-cab.charmBodyA*0.78);
+    const sc=clamp(1-cab.charmB*0.24,0.78,1.24);
+    const twX=Math.max(0.46,Math.abs(Math.cos(cab.charmTwist)));
+    ck.scale(sc*twX,sc);
+    const lit=cabL>0.4?1:0.78, c=(r,g,b)=>"rgb("+((r*lit)|0)+","+((g*lit)|0)+","+((b*lit)|0)+")";
+    const teal=c(57,197,187), tealD=c(28,142,138), tealL=c(134,242,234);
+    const dark=c(28,32,42), pink=c(235,34,126), skin=c(255,232,218), shirt=c(212,218,226);
+
+    // secondary-physics long twin-tails behind body!
+    const tLag=(cab.charmBodyA-cab.tailA)*12;
+    for(const side of [-1,1]){
+      ck.save();
+      ck.translate(side*6.5,5);
+      ck.rotate(side*0.18+(cab.charmBodyA-cab.tailA)*0.65);
+      // outer teal tail silhouette
+      ck.fillStyle=tealD;
+      ck.beginPath(); ck.moveTo(0,0); ck.quadraticCurveTo(side*6+tLag*0.2,10,side*4+tLag*0.35,23);
+      ck.lineTo(side*0.5+tLag*0.25,21); ck.quadraticCurveTo(side*2,10,-side*1,1); ck.closePath(); ck.fill();
+      ck.fillStyle=teal;
+      ck.beginPath(); ck.moveTo(0,0); ck.quadraticCurveTo(side*5+tLag*0.2,9,side*3.2+tLag*0.32,21);
+      ck.lineTo(side*1+tLag*0.22,19); ck.quadraticCurveTo(side*2.2,9,-side*0.5,1); ck.closePath(); ck.fill();
+      // highlight streak on twintail
+      ck.fillStyle=tealL; ck.fillRect(side>0?1:-2,4,1,8);
+      // iconic black + magenta square hair tie!
+      ck.fillStyle=dark; ck.fillRect(side>0?-1:-3,-1,4,4);
+      ck.strokeStyle=pink; ck.lineWidth=0.9; ck.strokeRect(side>0?-0.5:-2.5,-0.5,3,3);
+      ck.restore();
+    }
+
+    // chibi body: sleeveless silver-grey top + teal tie + dark pleated skirt + boots
+    ck.fillStyle=shirt; ck.fillRect(-4,13,8,6);
+    ck.fillStyle=teal; ck.fillRect(-1,14,2,5);          // iconic teal necktie
+    ck.fillStyle=dark; ck.fillRect(-5,19,10,4);         // pleated skirt
+    ck.fillStyle=teal; ck.fillRect(-5,22,10,1);         // skirt teal trim
+    ck.fillStyle=skin; ck.fillRect(-3,23,2,2); ck.fillRect(1,23,2,2);
+    ck.fillStyle=dark; ck.fillRect(-3,25,2,3); ck.fillRect(1,25,2,3); // boots
+
+    // chibi head + bangs
+    ck.fillStyle=teal; ck.beginPath(); ck.arc(0,7,7,0,Math.PI*2); ck.fill();
+    ck.fillStyle=tealL; ck.fillRect(-4,2,3,1); ck.fillRect(1,2,3,1);  // hair shine
+    ck.fillStyle=skin; ck.fillRect(-5,6,10,7);
+    // teal bangs & side locks framing face
+    ck.fillStyle=teal; ck.fillRect(-6,4,12,3); ck.fillRect(-6,7,2,6); ck.fillRect(4,7,2,6);
+    ck.fillStyle=tealD; ck.fillRect(-2,6,1,2); ck.fillRect(1,6,1,2);
+    // cute face expression (cycles on click: 0=smile, 1=happy ^^, 2=wink ♪)
+    const exp=v4.charm%3;
+    ck.fillStyle=c(255,158,180); ck.fillRect(-4,10,2,1); ck.fillRect(2,10,2,1); // blush
+    if(exp===0){
+      ck.fillStyle=tealD; ck.fillRect(-3,8,2,2); ck.fillRect(1,8,2,2);
+      ck.fillStyle="#ffffff"; ck.fillRect(-3,8,1,1); ck.fillRect(1,8,1,1);
+      ck.fillStyle=c(150,70,80); ck.fillRect(-1,11,2,1);
+    } else if(exp===1){
+      ck.fillStyle=dark; ck.fillRect(-4,9,3,1); ck.fillRect(1,9,3,1);
+      ck.fillStyle=pink; ck.fillRect(-1,11,2,1);
+    } else {
+      ck.fillStyle=tealD; ck.fillRect(-3,8,2,2); ck.fillStyle="#ffffff"; ck.fillRect(-3,8,1,1);
+      ck.fillStyle=dark; ck.fillRect(1,9,3,1);
+      ck.fillStyle=pink; ck.fillRect(-1,11,2,1);
+      // tiny floating teal musical note
+      ck.fillStyle=tealL; ck.fillRect(9,0,1,4); ck.fillRect(10,0,2,1); ck.fillRect(7,3,2,2);
     }
     ck.restore();
   }
@@ -4043,7 +4214,7 @@ registerProcessor('engine-synth', EngineProc);`;
   function cycleTemp(d){ v4.temp=clamp(v4.temp+d,18,28); save4(); click4(0.04); }
   function nextStation(){ v4.radio=(v4.radio+1)%STATIONS.length; save4(); click4(); if(S.ignition){ if(v4.radio) react("love",1.4,"radio",0); else react("content",1.0,"radiooff",0); } }
   function cycleVol(){ v4.rvol=v4.rvol>=0.99?0.2:Math.round((v4.rvol+0.2)*10)/10; save4(); click4(0.04); }
-  function nextCharm(){ v4.charm=(v4.charm+1)%4; save4(); cab.charmV+=4; react("love",1.2,"charm",0); }
+  function nextCharm(){ v4.charm=(v4.charm+1)%3; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
   function hornOn(on){
     if(on===cab.hornOn) return; cab.hornOn=on; horn(on);
     if(!on) return;
@@ -4064,7 +4235,7 @@ registerProcessor('engine-synth', EngineProc);`;
     {r:[288,300,56,40],  f:cycleWipers},
     {r:[664,300,56,40],  f:cycleLights},
     {r:[696,398,32,36],  f:()=>{ sim.ignitionPress(); click4(); }},
-    {r:[220,36,110,80],  f:nextCharm, test:(x,y)=>Math.hypot(x-(273+Math.sin(cab.charmA)*34),y-(64+Math.cos(cab.charmA)*30))<16},
+    {r:[200,36,150,96],  f:nextCharm, test:(x,y)=>{ const Ls=28*Math.cos(cab.charmB)+7; return Math.hypot(x-(273+Math.sin(cab.charmA)*Ls),y-(43+Math.cos(cab.charmA)*Ls+14))<20; }},
     ...["P","R","N","D","S","L"].map((g,i)=>({r:[28+i*26,404,24,42], f:()=>{ window.dispatchEvent(new KeyboardEvent("keydown",{key:g.toLowerCase()})); window.dispatchEvent(new KeyboardEvent("keyup",{key:g.toLowerCase()})); }})),
     {r:[0,150,CW,300], horn:true, test:(x,y)=>{ const W=WHEEL, e=Math.hypot((x-W.cx)/W.rx,(y-W.cy)/W.ry); return e>0.955&&e<1.045&&y<W.cy; }}
   ];
