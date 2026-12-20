@@ -60,8 +60,7 @@
   .stage.noroad #road { display:none; }
   .stage canvas { display:block; width:100%; height:auto; image-rendering:pixelated; image-rendering:crisp-edges; }
   .stage #road, .stage #cluster { display:none !important; }
-  #btnCluster { display:none !important; }
-  /* portrait phones: zoom into the driver's side so the cluster stays readable */
+    /* portrait phones: zoom into the driver's side so the cluster stays readable */
   @media (orientation:portrait) and (max-width:700px) {
     .stage { aspect-ratio:448/450; overflow:hidden; }
     body.has-pad .stage { width:min(96vw, calc((100dvh - 300px) * 0.9956)); }
@@ -211,7 +210,6 @@
   <button id="btnVmax" class="mb" type="button"><i class="led"></i><span data-t="vmax">180 LIMIT</span></button>
   <button id="btnTcs" class="mb" type="button"><i class="led"></i><span data-t="tcs">TCS</span></button>
   <button id="btnPaint" class="mb" type="button"><span data-t="paint">PAINT</span>&nbsp;<b id="paintName">WHITE</b></button>
-  <button id="btnCluster" class="mb" type="button" aria-label="Cluster style"><b>ANALOG</b>/DIGI</button>
   <button id="btnHelp" class="mb" type="button"><span data-t="help">HELP</span></button>
   <button id="btnLang" class="mb" type="button" aria-label="Language"><b>TH</b>/EN</button>
   <button id="btnFull" class="mb" type="button"><span data-t="full">FULL</span></button>
@@ -278,9 +276,10 @@ class SVF {
 class EngineSynth {
   constructor(sr){
     this.sr=sr;
-    this.t={rpm:0,load:0,thr:0,turbo:0,boost:0,starter:0,speed:0,cut:1,running:0,pop:0,vol:0,ign:0,brake:0,cold:0,crankP:0,rev:0,wg:0,rain:0,tunnel:0,skid:0,cam:0};
+    this.t={rpm:0,load:0,thr:0,turbo:0,boost:0,starter:0,speed:0,cut:1,running:0,pop:0,vol:0,ign:0,brake:0,cold:0,crankP:0,rev:0,wg:0,rain:0,tunnel:0,skid:0,cam:0,abs:0,tcs:0,radFan:0,wall:0,wear:0,knock:0,chime:0,brkFade:0};
     this.rpm=0;this.load=0;this.thr=0;this.turbo=0;this.boost=0;this.starter=0;this.speed=0;this.vol=0;
     this.brake=0;this.wg=0;this.rain=0;this.tunnel=0;this.cold=0;this.cross=0;this.skid=0;this.cam=0;this.ld=0;
+    this.abs=0;this.tcs=0;this.radFan=0;this.wall=0;this.wear=0;this.knock=0;this.brkFade=0;
     this.crank=0;this.lastFire=-1;
     const N=12;
     this.pa=new Float32Array(N);this.pt=new Float32Array(N).fill(1);this.ptau=new Float32Array(N).fill(0.001);this.pi=0;this.NP=N;
@@ -295,9 +294,11 @@ class EngineSynth {
     this.bovF=new SVF();this.bovF2=new SVF();this.wgF=new SVF();this.wind=new SVF();this.tyre=new SVF();
     this.popF=new SVF();this.starterF=new SVF();this.clickF=new SVF();this.padF=new SVF();this.rainF=new SVF();
     this.creakF=new SVF();this.crashF=new SVF();this.glassF=new SVF();this.dropF=new SVF();this.skidF=new SVF();this.skidF2=new SVF();
+    this.fanF=new SVF();this.absF=new SVF();this.knockF=new SVF();
     this.road=0;this.road2=0;this.env=0;this.penv=0;
     this.tPh=0;this.sPh=0;this.wPh=0;this.thPh=0;this.sqPh=0;this.skPh=0;this.zPh=0;this.pPh=0;this.rvPh=0;this.rvT=0.9;this.tf=1000;this.wf=600;this.vib=0;
-    this.bov=0;this.bovAmt=0;this.bovAge=1;
+    this.fanPh=0;this.absPh=0;this.chT=0;this.chPh=0;this.coolTicks=0;this.tkPing=0;this.tkPh=0;this.tkF=4200;this.knEnv=0;
+    this.bov=0;this.bovAmt=0;this.bovAge=1;this.bovSurge=0;
     this.thump=0;this.thumpAmt=0;this.thumpF=48;this.click=0;this.popEnv=0;
     this.pump=0;this.zing=0;this.creak=0;this.crash=0;this.glass=0;this.drop=0;this.thunder=0;this.crq=[];this.crk=0;this.bq=[];this.bang=0;this.bAge=1;this.bLP=0;this.bR1=new SVF();this.bR1.set(170,2.6,sr);this.bR2=new SVF();this.bR2.set(620,3.2,sr);this.bR3=new SVF();this.bR3.set(2100,2.2,sr);this.crkHP=0;this.crkLP=0;this.thF=new SVF();this.thF.set(110,0.7,sr);
     this.squeal=false;this.sqF=3300;this.brakePrev=0;
@@ -310,6 +311,7 @@ class EngineSynth {
     this.raspF.set(2700,0.75,sr);this.mechF.set(5400,1.8,sr);this.wgF.set(1700,1.1,sr);this.padF.set(2600,1.2,sr);
     this.rainF.set(4200,0.6,sr);this.creakF.set(520,7,sr);this.glassF.set(6200,4,sr);this.dropF.set(3000,3,sr);this.crashF.set(400,0.7,sr);
     this.skidF.set(1050,1.4,sr);this.skidF2.set(2150,3.8,sr);
+    this.fanF.set(620,1.2,sr);this.absF.set(420,1.8,sr);this.knockF.set(1450,4.5,sr);
     this.updateFilters();
   }
   rnd(){ this.seed=(this.seed*1664525+1013904223)>>>0; return this.seed/4294967296; }
@@ -320,7 +322,9 @@ class EngineSynth {
   }
   event(e){
     const T=e.type;
-    if(T==='bov'){ this.bov=1; this.bovAmt=e.amt; this.bovAge=0; }
+    if(T==='bov'){ this.bov=1; this.bovAmt=e.amt; this.bovAge=0; this.bovSurge=e.surge?1:0; }
+    else if(T==='acClutch'){ this.fireNow(0,e.on?0.72:0.42,e.on?2450:1900,0.004); if(e.on) this.sched(0.006,1,0.14,95,0.032); }
+    else if(T==='wheelBump'){ this.fireNow(1,e.amt,e.rear?33:41,0.052); }
     else if(T==='lever'){ const n=Math.max(1,e.n||1);
       for(let i=0;i<n;i++) this.sched(i*0.055,0,0.45+0.1*this.rnd(),2400+300*this.rnd(),0.003);
       this.sched(n*0.055,0,0.8,1500,0.005); this.sched(n*0.055,1,0.1,60,0.05); }
@@ -334,7 +338,7 @@ class EngineSynth {
       for(let i=0;i<n;i++){ t+=0.012+this.rnd()*0.035; this.crq.push([Math.round(t*this.sr),(0.3+this.rnd()*0.5)*(1-i/(n+1))*a]); } }
     else if(T==='solenoid'){ this.fireNow(0,1.0,1650,0.007); this.sched(0,1,0.32,85,0.04); }
     else if(T==='catch'){ this.zing=1; this.zPh=0; }
-    else if(T==='shutoff'){ this.sched(0.05,1,0.55,26,0.11); this.sched(0.26,1,0.25,32,0.08); }
+    else if(T==='shutoff'){ this.sched(0.05,1,0.55,26,0.11); this.sched(0.26,1,0.25,32,0.08); if(e.hot>0.2) this.coolTicks=Math.min(1,e.hot); }
     else if(T==='ign'){ this.fireNow(0,0.55,2300,0.003); this.pump=1.7; }
     else if(T==='hb'){
       if(e.on){ for(let i=0;i<6;i++) this.sched(i*0.03,0,0.22+i*0.03,2000+i*260,0.002); this.sched(0.19,1,0.08,70,0.04); }
@@ -347,10 +351,14 @@ class EngineSynth {
   fire(i){
     const t=this.t; let a, tau=0.0007+0.0011*Math.max(0,1-this.rpm/7000);
     const idleness=Math.max(0,1-(this.rpm-700)/1300)*(1-Math.min(1,this.load*2));
-    if(t.running>0.5 && t.cut<0.5){ a=(0.34+0.66*this.ld)*(1+0.18*this.boost+0.08*this.cam); }
+    if(t.running>0.5 && t.cut<0.5){
+      const tcsCut=(this.tcs>0.05 && (i&1)===0 && this.rnd()<0.55)?0.22:1;
+      a=(0.34+0.66*this.ld)*(1+0.18*this.boost+0.08*this.cam)*tcsCut;
+      if(this.knock>0.04) this.knEnv=Math.max(this.knEnv,this.knock);
+    }
     else if(this.starter>0.05){ a=0.1; if(this.rnd()<t.crankP*0.55){ a=0.45+this.rnd()*0.55; tau*=1.4; } }
     else a=0.045;
-    const vr=0.07+0.22*idleness+0.2*this.cold;
+    const vr=0.07+0.22*idleness+0.2*this.cold+0.18*this.wear*idleness;
     a*=this.cyl[i]*(1+(this.rnd()-0.5)*vr*2);
     const j=this.pi; this.pi=(this.pi+1)%this.NP;
     this.pa[j]=a; this.pt[j]=-this.runner[i]; this.ptau[j]=tau;
@@ -384,6 +392,10 @@ class EngineSynth {
       this.starter+=(t.starter-this.starter)*ks; this.speed+=(t.speed-this.speed)*ks; this.vol+=(t.vol-this.vol)*ks;
       this.brake+=(t.brake-this.brake)*ks; this.rain+=(t.rain-this.rain)*kl; this.tunnel+=(t.tunnel-this.tunnel)*kl; this.cold+=(t.cold-this.cold)*kl;
       this.skid+=((t.skid||0)-this.skid)*kr; this.cam+=((t.cam||0)-this.cam)*ks;
+      this.abs+=((t.abs||0)-this.abs)*kr; this.tcs+=((t.tcs||0)-this.tcs)*kr;
+      this.radFan+=((t.radFan||0)-this.radFan)*kl; this.wall+=((t.wall||0)-this.wall)*ks;
+      this.wear+=((t.wear||0)-this.wear)*kl; this.knock+=((t.knock||0)-this.knock)*ks;
+      this.brkFade+=((t.brkFade||0)-this.brkFade)*kl;
 
       // scheduled clicks and thumps
       if(this.q.length){ for(let k=this.q.length-1;k>=0;k--){ const it=this.q[k]; if(it[0]--<=0){ this.fireNow(it[1],it[2],it[3],it[4]); this.q.splice(k,1); } } }
@@ -423,8 +435,9 @@ class EngineSynth {
       // induction: compressor inlet roar pulsed by the firing, harder past the cam crossover
       this.env+=(Math.abs(px)-this.env)*0.004;
       const intake=this.intake.run(nz*0.6+px*0.5)*this.thr*(0.03+0.16*this.rpm/7000+0.12*this.cross)*(0.4+2.4*this.env);
-      // valvetrain / injector tick texture
-      const mech=this.mechF.run(nz)*(0.0025+0.006*this.rpm/7000)*(0.4+3*this.penv)*(t.running>0.5?1:0.3);
+      // valvetrain / injector tick texture (+ worn-engine tick & low-oil bearing knock)
+      let mech=this.mechF.run(nz)*(0.0025+0.006*this.rpm/7000+0.0075*this.wear)*(0.4+3*this.penv)*(t.running>0.5?1:0.3);
+      if(this.knEnv>0.002){ mech+=this.knockF.run(nz*this.knEnv)*0.11; this.knEnv*=Math.exp(-dt/0.007); }
 
       // turbo: shaft whistle (two partials) + compressor whoosh + wastegate chatter
       this.tPh+=this.tf*dt; this.tPh-=Math.floor(this.tPh);
@@ -433,15 +446,15 @@ class EngineSynth {
       const whoosh=this.whoosh.run(nz)*0.065*tb*(0.12+0.88*Math.max(0,this.boost));
       const wgate=this.wgF.run(nz)*this.wg*0.05*(0.3+3*this.penv);
 
-      // blow-off valve: short compressor flutter, sharp chuff, then a falling hiss
+      // blow-off valve: compressor surge ("stu-tu-tu") on mid-boost lift vs sharp BOV hiss on high boost
       let bov=0;
       if(this.bov>0.0005){
         this.bovAge+=dt;
-        this.bov*=Math.exp(-dt/(0.17+0.3*this.bovAmt));
+        this.bov*=Math.exp(-dt/(this.bovSurge?(0.26+0.22*this.bovAmt):(0.17+0.3*this.bovAmt)));
         const att=Math.min(1,this.bovAge/0.004);
-        const flut=this.bovAge<0.17?0.5+0.5*Math.cos(this.bovAge*6.283185*22):1;
+        const flut=this.bovSurge?(0.18+0.82*Math.pow(0.5+0.5*Math.cos(this.bovAge*6.283185*(12.5-3.5*Math.min(1,this.bovAge*2.5))),2)):(this.bovAge<0.17?0.5+0.5*Math.cos(this.bovAge*6.283185*22):1);
         const n2=this.rnd()*2-1;
-        bov=(this.bovF.run(n2)*0.95+this.bovF2.run(n2)*0.8*Math.exp(-this.bovAge/0.03))*this.bov*att*this.bovAmt*0.6*flut;
+        bov=(this.bovF.run(n2)*(this.bovSurge?0.62:0.95)+this.bovF2.run(n2)*(this.bovSurge?1.35:0.8)*Math.exp(-this.bovAge/(this.bovSurge?0.18:0.03)))*this.bov*att*this.bovAmt*0.62*flut;
       }
 
       // starter motor: ring-gear mesh whine + brush buzz, loaded by each compression stroke
@@ -483,7 +496,7 @@ class EngineSynth {
       // brakes: pad hiss and a low-speed squeal (decided once per brake application)
       if(this.brake>0.08 && this.brakePrev<=0.08){ this.squeal=this.rnd()<0.4; this.sqF=2900+this.rnd()*900; }
       this.brakePrev=this.brake;
-      let brk=this.padF.run(nz)*this.brake*Math.min(1,v/30)*0.012;
+      let brk=this.padF.run(nz)*this.brake*Math.min(1,v/30)*(0.012+0.016*this.brkFade);
       if(this.squeal && this.brake>0.05 && v>0.6 && v<24){
         this.sqPh+=(this.sqF+Math.sin(this.ctr*0.0009)*25)*dt; this.sqPh-=Math.floor(this.sqPh);
         brk+=Math.sin(6.283185*this.sqPh)*0.0055*Math.min(1,this.brake*2)*Math.min(1,(24-v)/6)*Math.min(1,v/2);
@@ -530,12 +543,43 @@ class EngineSynth {
         if(this.crk<0.02) this.crk=0;
       }
 
-      let o=eng*0.4+intake+mech+whistle+whoosh+wgate+bov+st+zing+pump+whine+road+wind+skd+brk+rev+rain+th+cl+ex+pop;
-      // tunnel echo
-      if(this.tunnel>0.01){
-        const ei=this.ei, a=this.echo[(ei-Math.round(sr*0.083))&16383], b=this.echo[(ei-Math.round(sr*0.131))&16383];
-        const wet=(a*0.45+b*0.3)*this.tunnel;
-        this.echo[ei]=o+wet*0.55; this.ei=(ei+1)&16383; o+=wet;
+      // ABS hydraulic pump buzz (~18 Hz solenoid pulse), radiator fan whir, JDM 90s over-speed chime, exhaust cooling ticks
+      let aux=0;
+      if(this.abs>0.02){
+        this.absPh+=18.5*dt; this.absPh-=Math.floor(this.absPh);
+        const pulse=this.absPh<0.42?1:0.15;
+        aux+=(this.absF.run(nz)*0.045+Math.sin(6.283185*this.absPh*10)*0.012)*pulse*this.abs;
+      }
+      if(this.radFan>0.01){
+        this.fanPh+=360*dt; this.fanPh-=Math.floor(this.fanPh);
+        aux+=(Math.sin(6.283185*this.fanPh)*0.0045+this.fanF.run(nz)*0.014)*this.radFan;
+      }
+      if(t.chime>0.5 && t.ign>0.5){
+        this.chT+=dt; if(this.chT>1.25) this.chT-=1.25;
+        const n2=this.chT>=0.32, ag=n2?this.chT-0.32:this.chT;
+        if(ag<0.45){
+          this.chPh+=(n2?622:784)*dt; this.chPh-=Math.floor(this.chPh);
+          aux+=Math.sin(6.283185*this.chPh)*Math.exp(-ag*8.5)*0.018;
+        }
+      } else this.chT=0.95;
+      if(t.running<0.5 && this.coolTicks>0.02){
+        this.coolTicks*=Math.exp(-dt/22);
+        if(this.tkPing<=0.001 && this.rnd()<this.coolTicks*0.000038){ this.tkPing=0.35+this.rnd()*0.55; this.tkF=3300+this.rnd()*2200; }
+      } else if(t.running>0.5) this.coolTicks=0;
+      if(this.tkPing>0.001){
+        this.tkPh+=this.tkF*dt; this.tkPh-=Math.floor(this.tkPh);
+        aux+=Math.sin(6.283185*this.tkPh)*this.tkPing*0.014;
+        this.tkPing*=Math.exp(-dt/0.012);
+      }
+
+      let o=eng*0.4+intake+mech+whistle+whoosh+wgate+bov+st+zing+pump+whine+road+wind+skd+brk+rev+rain+th+cl+ex+pop+aux;
+      // tunnel + structural wall slap-back echo
+      if(this.tunnel>0.01 || this.wall>0.01){
+        const ei=this.ei;
+        const a=this.echo[(ei-Math.round(sr*0.083))&16383], b=this.echo[(ei-Math.round(sr*0.131))&16383];
+        const wSlap=this.echo[(ei-Math.round(sr*0.017))&16383]*0.22*this.wall*(1-this.tunnel);
+        const wet=(a*0.45+b*0.3)*this.tunnel+wSlap;
+        this.echo[ei]=o+wet*0.52; this.ei=(ei+1)&16383; o+=wet;
       }
       o=Math.tanh(o*1.6)*0.72*this.vol;
       out[s]=o;
@@ -593,6 +637,11 @@ registerProcessor('engine-synth', EngineProc);`;
       wet:0, latG:0, slip:0, skid:0, tcsOn:true, absOn:true, tcs:0, abs:0, dyno:false,
       fuel:72, coolant:24, oilTemp:24, oilLevel:98, oilPressure:0, voltage:12.5, odometer:12345.6, trip:0,
       grade:0, lph:0, tripFuel:0,
+      // Phase 1 real working car subsystems
+      elecLoad:0, battSoc:0.95, voltSag:0, acReq:false, acClutch:false, acTimer:0, acLoad:0,
+      thermo:0, thermoDip:0, radFan:false, overheat:false,
+      oilAge:0.06, engineWear:0.04, knock:0,
+      afr:14.7, iat:28, ambientT:28, cvtTemp:34, brakeTemp:28, brakeFade:0, tyreTemp:28, stallLaunch:false,
       msg:"", msgT:0, P
     };
     const flash=(m)=>{ S.msg=m; S.msgT=1.8; hooks.event({type:"msg",msg:m}); };
@@ -678,12 +727,25 @@ registerProcessor('engine-synth', EngineProc);`;
       if(running) S.runT+=h;
       const rpm=S.rpm, pedal=S.pedal;
 
-      // ---- idle air control (PI) with cold fast-idle and start flare
-      const idleTarget=(S.acLoad?90:0)+P.idle+clamp((55-S.coolant)/35,0,1)*380+560*Math.exp(-S.runT/0.8);
+      // ---- A/C compressor clutch cycling (electromagnetic clutch clack + realistic load)
+      if(running && S.acReq && S.runT>2.2 && !S.overheat){
+        S.acTimer-=h;
+        if(S.acTimer<=0){
+          S.acClutch=!S.acClutch;
+          S.acTimer=S.acClutch?(14+Math.random()*10):(7+Math.random()*6);
+          hooks.event({type:"acClutch",on:S.acClutch});
+        }
+      } else if(S.acClutch){ S.acClutch=false; S.acTimer=0; hooks.event({type:"acClutch",on:false}); }
+      const acNm=S.acClutch?(3.2+(S.acFan||1)*0.55):0;
+      S.acLoad=acNm;
+
+      // ---- idle air control (PI) with cold fast-idle, start flare, converter & electrical/AC idle-up
+      const eLoad=S.elecLoad+(S.radFan?0.28:0)+(S.acClutch?0.24:0)+(S.abs>0?0.35:0);
+      const idleTarget=P.idle+eLoad*75+(S.acClutch?75:0)+clamp((55-S.coolant)/35,0,1)*380+560*Math.exp(-S.runT/0.8);
       const err=idleTarget-rpm;
-      const ff=(isDrive(S.gear)&&!S.lock?0.06*clamp(S.engage*2-0.6,0,1):0)+(S.acLoad?0.02:0); // idle-up when the converter is loaded
-      const idleOpen=clamp(S.idleI+ff+err*0.0002,0,0.35);
-      if(running && pedal<idleOpen) S.idleI=clamp(S.idleI+err*0.0004*h,0,0.25);
+      const ff=(isDrive(S.gear)&&!S.lock?0.06*clamp(S.engage*2-0.6,0,1):0)+(S.acClutch?0.022:0)+eLoad*0.015; // idle-up under load
+      const idleOpen=clamp(S.idleI+ff+err*0.0002,0,0.38);
+      if(running && pedal<idleOpen) S.idleI=clamp(S.idleI+err*0.0004*h,0,0.28);
       let thr=running?Math.max(pedal,idleOpen):(cranking?0.08:0);
 
       // ---- fuel cut: rev limiter + deceleration fuel cut
@@ -697,12 +759,14 @@ registerProcessor('engine-synth', EngineProc);`;
       S.cut=!running||S.limiter||S.vcut||S.decelCut||S.fuel<=0;
       S.thr=thr;
 
-      // ---- manifold pressure + turbo
+      // ---- manifold pressure + turbo (+ cold-engine boost protection & intercooler heat soak)
       const x=0.03+25*Math.pow(thr,2.2);
       const mapNA=Math.max(0.2,x/(x+rpm*0.0005+0.002));
       const sport=S.gear==="S"||S.manual;
-      const maxBoost=sport?P.boostSport:P.boost;
-      const boostAvail=maxBoost*Math.pow(clamp((S.turbo-0.22)/0.55,0,1),1.3);
+      let maxBoost=sport?P.boostSport:P.boost;
+      if(!S.dyno && S.coolant<50) maxBoost=Math.min(maxBoost,0.52); // cold engine ECU boost cap
+      const heatSoak=S.dyno?1:(1-clamp((S.iat-52)/150,0,0.14));
+      const boostAvail=maxBoost*heatSoak*Math.pow(clamp((S.turbo-0.22)/0.55,0,1),1.3);
       const mapT=mapNA*(1+boostAvail*Math.pow(mapNA,4));
       S.map+=(mapT-S.map)*Math.min(1,h*(mapT>S.map?9:14));
       const flow=(rpm/6000)*(S.cut?0.3:S.map);
@@ -710,9 +774,10 @@ registerProcessor('engine-synth', EngineProc);`;
       const tRate=sT>S.turbo?0.5+2.4*flow:(S.bovT>0?1.7:0.8);
       S.turbo+=(sT-S.turbo)*clamp(tRate*h,0,1);
 
-      // blow-off valve on a sharp lift with boost in the manifold
+      // blow-off valve (high boost) vs compressor surge flutter ("stu-tu-tu" on mid-boost lift)
       if(S.prevPedal>=0.25 && pedal<0.25 && S.map>1.15 && S.bovCool<=0 && running){
-        hooks.event({type:"bov",amt:clamp((S.map-1)/0.9,0.25,1)});
+        const surge=S.map<1.48;
+        hooks.event({type:"bov",amt:clamp((S.map-1)/0.9,0.25,1),surge});
         S.bovCool=0.6; S.bovT=0.5;
       }
       if(S.prevPedal>0.6 && pedal<=0.6 && rpm>3500) S.popWin=1;
@@ -727,18 +792,23 @@ registerProcessor('engine-synth', EngineProc);`;
       let comb=0;
       if(!S.cut){
         const breath=1+(P.flowK-1)*clamp((rpm-2500)/3000,0,1)+P.cam*camRamp;
-        comb=Math.min(P.maxTq*(1+P.cam*0.35*camRamp),naTorque(rpm)*breath*Math.max(0,(S.map-0.16)/0.84))*(S.tqCutT>0?0.55:1)*tcsGain;
+        const thermPull=S.dyno?1:(1-clamp((S.coolant-108)/26,0,0.45))*heatSoak;
+        const wearPull=S.dyno?1:(1-0.06*S.engineWear);
+        comb=Math.min(P.maxTq*(1+P.cam*0.35*camRamp),naTorque(rpm)*breath*Math.max(0,(S.map-0.16)/0.84))*(S.tqCutT>0?0.55:1)*tcsGain*thermPull*wearPull;
       }
       S.comb=comb;
       const rpmNorm=clamp((rpm-P.idle)/Math.max(1000,P.limit-P.idle),0,1.2);
       const eBrake=running?P.ebrk*(0.2+0.8*rpmNorm)*(1-clamp(thr*3,0,1)):0;
-      const fric=rpm>5?8+rpm*0.0026+(S.oilTemp<40?4:0)+eBrake:0;
+      const oilFric=S.dyno?0:(S.oilAge*3.2+(S.oilLevel<15?(15-S.oilLevel)*1.35:0)+S.engineWear*2.2);
+      const altLoad=running?eLoad*2.6:0;
+      const fric=rpm>5?8+rpm*0.0026+(S.oilTemp<40?4:0)+oilFric+eBrake:0;
       const pump=rpm>5?(1-Math.min(1,S.map))*14:0;
-      let Te=comb-fric-pump-(running?(S.acLoad||0)*clamp((rpm-500)/400,0,1):0);
-      if(running && pedal<0.05) Te+=(Math.random()-0.5)*5;
+      let Te=comb-fric-pump-altLoad-(running?acNm*clamp((rpm-500)/400,0,1):0);
+      if(running && pedal<0.05) Te+=(Math.random()-0.5)*(5+7*S.engineWear);
       if(cranking){
         S.crankA+=rpm/60*h;
-        Te+=95*(1-rpm/320)+22*Math.sin(S.crankA*12.566);
+        const crankK=0.45+0.55*clamp(S.battSoc,0.15,1);
+        Te+=(95*crankK)*(1-rpm/(320*crankK))+22*Math.sin(S.crankA*12.566);
       }
 
       // ---- drivetrain engagement (clutch-pack fill delay when selecting D/R)
@@ -755,9 +825,11 @@ registerProcessor('engine-synth', EngineProc);`;
       const gN=P.mass*9.81;
       const dTx=P.mass*S.ax*0.46/2.48;
       const FzF=clamp(gN*0.62-dTx,gN*0.18,gN*0.86), FzR=gN-FzF;
-      const muBase=S.dyno?5.0:1.38*(1-0.38*clamp(S.wet,0,1));
+      const tyreGrip=S.dyno?1:(S.tyreTemp<65?0.91+0.09*clamp((S.tyreTemp-24)/41,0,1):1-clamp((S.tyreTemp-96)/90,0,0.08));
+      const muBase=S.dyno?5.0:1.38*tyreGrip*(1-0.38*clamp(S.wet,0,1));
       const latUsed=S.dyno?0:clamp(Math.abs(S.latG)/Math.max(1,muBase*9.81),0,0.82);
       const mu=muBase*Math.sqrt(1-latUsed*latUsed);
+      S.stallLaunch=running && driveSel && S.gear!=="R" && S.brake>0.35 && pedal>0.25 && Math.abs(S.v)<2.0;
       let we=S.w, absTrig=false;
       if(S.gear==="P" && Math.abs(S.v)<0.4){
         let Tp=0; if(ef>0) Tp=tc(we,0)[0]*ef;
@@ -772,7 +844,7 @@ registerProcessor('engine-synth', EngineProc);`;
           Fdrive=dir*Te*k*(Te>0?P.eta:1/P.eta);
         } else {
           let Tp=0,Tt=0;
-          if(ef>0){ const r=tc(we,wT); Tp=r[0]*ef; Tt=r[1]*ef; }
+          if(ef>0){ const r=tc(we,wT); const stK=S.stallLaunch?0.42:1; Tp=r[0]*ef*stK; Tt=r[1]*ef*stK; }
           we+=(Te-Tp)/P.Ie*h; if(we<0) we=0;
           Fdrive=dir*Tt*k*P.eta;
         }
@@ -780,7 +852,7 @@ registerProcessor('engine-synth', EngineProc);`;
         const kappa=(S.vw-S.v)/den, ak=Math.min(1,Math.abs(kappa));
         const fx=FzF*mu*lerpC(LON_X,LON_Y,ak)*Math.sign(kappa);
         const dFx=FzF*mu*Math.max(0,slopeC(LON_X,LON_Y,ak))/den;
-        const Bmax=9.8*P.mass;
+        const Bmax=9.8*P.mass*(1-S.brakeFade);
         let Bf=S.brake*Bmax*0.66+(S.gear==="P"?P.mass*25:0);
         let Br=S.brake*Bmax*0.34+(S.handbrake?P.mass*3.5:0);
         const spd=Math.abs(S.v);
@@ -817,7 +889,9 @@ registerProcessor('engine-synth', EngineProc);`;
       } else S.lock=false;
       S.w=we; S.rpm=we*30/Math.PI;
 
-      if(running && S.rpm<330 && S.runT>1){ S.engine="off"; hooks.event({type:"shutoff"}); flash(S.fuel<=0?"NO FUEL":"ENGINE STALL"); }
+      if(running && S.rpm<330 && S.runT>1){ S.engine="off"; hooks.event({type:"shutoff",hot:clamp((S.coolant-60)/38,0,1)}); flash(S.fuel<=0?"NO FUEL":"ENGINE STALL"); }
+      if(running && !S.dyno && S.coolant>122 && S.runT>2){ S.engine="off"; hooks.event({type:"shutoff",hot:1}); flash("OVERHEAT"); }
+      if(running && !S.dyno && S.oilLevel<4 && S.oilPressure<0.25 && S.runT>2){ S.engine="off"; hooks.event({type:"shutoff",hot:0.9}); flash("LOW OIL"); }
 
       cvt(h);
 
@@ -825,28 +899,89 @@ registerProcessor('engine-synth', EngineProc);`;
       S.shiftT-=h; S.tqCutT-=h; S.blipT-=h; S.shiftFlash-=h; S.bovCool-=h; S.bovT-=h; S.msgT-=h;
       S.popWin=Math.max(0,S.popWin-h*0.7);
 
-      // ---- fluids, temperatures, electrics
+      // ---- fluids, temperatures, oil aging, engine wear, brake/tyre/CVT temp & electrics
       const load=comb/P.maxTq;
       const on=S.engine==="running";
-      const coolantTarget=on?88+load*8+Math.max(0,kmh)*0.01:S.coolant>24?24:S.coolant;
-      S.coolant=lerp(S.coolant,coolantTarget,h*(S.coolant<coolantTarget?0.012:(on?0.004:0.0008)));
-      const oilTarget=on?S.coolant+4+load*14:S.coolant;
-      S.oilTemp=lerp(S.oilTemp,oilTarget,h*(S.oilTemp<oilTarget?0.006:0.0025));
-      const visc=clamp((75-S.oilTemp)/55,0,1);
+      const spdK=Math.abs(S.v)*3.6, airFlow=0.22+spdK/95+(S.radFan?0.68:0);
+      // wax thermostat opens around 82 °C (causing a brief 82 -> 79 °C dip as cool radiator water enters)
+      const thT=clamp((S.coolant-80.5)/4.5,0,1);
+      const prevTh=S.thermo;
+      S.thermo+=(thT-S.thermo)*clamp(h*0.45,0,1);
+      if(prevTh<0.18 && S.thermo>=0.18 && S.thermoDip<=0) S.thermoDip=1;
+      if(S.thermoDip>0) S.thermoDip=Math.max(0,S.thermoDip-h*0.16);
+      // radiator fan hysteresis (ON >= 94.5 °C, OFF <= 88.5 °C)
+      if(S.ignition){ if(!S.radFan && S.coolant>=94.5) S.radFan=true; else if(S.radFan && S.coolant<=88.5) S.radFan=false; }
+      else S.radFan=false;
+      if(on){
+        const heatIn=(0.35+load*1.65+Math.max(0,S.grade)*3.2+S.oilAge*0.35+(S.oilLevel<20?(20-S.oilLevel)*0.08:0)+(S.stallLaunch?0.9:0))*(0.55+S.rpm/5500);
+        const radCool=S.thermo*airFlow*(S.coolant-S.ambientT)*0.022;
+        const dipCool=S.thermoDip*0.9;
+        const cRate=S.thermo<0.2?1.25:0.55;
+        S.coolant=clamp(S.coolant+(heatIn*cRate-radCool-dipCool-(S.coolant-S.ambientT)*0.0022)*h,S.ambientT,132);
+      } else {
+        S.coolant=lerp(S.coolant,S.ambientT,clamp(h*0.0012,0,1));
+      }
+      S.overheat=S.coolant>108;
+      // oil temperature, viscosity, aging & level
+      const oilHeat=on?(S.coolant+6+load*20+(S.rpm/7000)*12+S.oilAge*11+(S.oilLevel<25?(25-S.oilLevel)*0.5:0)):S.coolant;
+      S.oilTemp=lerp(S.oilTemp,oilHeat,clamp(h*(S.oilTemp<oilHeat?0.022:0.005),0,1));
+      const visc=clamp((78-S.oilTemp)/56,0,1);
+      const ageVisc=1-0.28*S.oilAge-0.14*S.engineWear;
+      const hotThin=1-clamp((S.oilTemp-105)/65,0,0.32);
       const levelF=clamp(S.oilLevel/15,0,1);
-      const opT=S.rpm>200?clamp(0.75+visc*0.65+(S.rpm/1000)*(0.42-visc*0.1),0,6)*levelF:0;
+      const opT=S.rpm>200?clamp((0.8+visc*1.45+(S.rpm/1000)*(0.45-visc*0.08))*ageVisc*hotThin,0,6)*levelF:0;
       S.oilPressure=lerp(S.oilPressure,opT,clamp(h*6,0,1));
-      S.oilLevel=clamp(S.oilLevel-(on?0.000015+(S.rpm/7000)*0.000025+load*0.000035:0)*h,0,100);
-      const vT=!S.ignition?12.5:cranking?10.3+Math.sin(S.crankA*12.566)*0.4:on?14.1+Math.min(0.3,S.rpm/20000):12.2;
-      S.voltage=lerp(S.voltage,vT,clamp(h*(cranking?20:4),0,1));
+      S.knock=(on && !S.dyno && (S.oilPressure<0.55 || S.oilLevel<14))?clamp((0.55-S.oilPressure)*2+(14-S.oilLevel)*0.06,0,1):0;
+      const dist=Math.abs(S.v)*h/1000;
+      if(on && !S.dyno){
+        const oilBurn=(0.000015+(S.rpm/7000)*0.000028+load*0.000038)*(1+S.oilAge*2.2+S.engineWear*2.8+(S.oilTemp>115?1.5:0));
+        S.oilLevel=clamp(S.oilLevel-oilBurn*h,0,100);
+        // oil ages over ~3500 km normal driving, faster when running hot
+        S.oilAge=clamp(S.oilAge+dist/3500*(1+clamp((S.oilTemp-95)/25,0,3))+h*(S.oilTemp>115?0.00008:0),0,1);
+        // engine wear: very slow from mileage, faster from cold revving / low oil / overheat
+        let wRate=dist/180000;
+        if(S.coolant<50 && S.rpm>3800) wRate+=((S.rpm-3800)/3000)*0.00045*h;
+        if(S.oilPressure<0.55 || S.oilLevel<15) wRate+=0.0012*h;
+        if(S.coolant>112) wRate+=0.0008*h;
+        S.engineWear=clamp(S.engineWear+wRate,0,1);
+      }
+      // AFR & intercooler heat soak (IAT)
+      const afrT=!on||S.cut?0:(S.map>1.05?clamp(14.5-(S.map-1)*3.1,11.4,14.5):S.coolant<45?13.4:14.7);
+      S.afr=afrT===0?0:(S.afr===0?afrT:lerp(S.afr,afrT,clamp(h*10,0,1)));
+      const iatT=S.ambientT+(on?(6+Math.max(0,S.map-1)*44/(0.45+spdK/70)+(S.coolant-S.ambientT)*0.12):0);
+      S.iat=lerp(S.iat,iatT,clamp(h*(iatT>S.iat?0.035:0.06*(0.3+spdK/80)),0,1));
+      // CVT fluid temp, brake rotor temp & fade, tyre warm-up
+      const tcSlip=on&&isDrive(S.gear)&&!S.lock?clamp((S.rpm-1200)/2500,0,1.5):0;
+      const cvtT=S.ambientT+18+(on?42+tcSlip*46+(S.stallLaunch?35:0):0);
+      S.cvtTemp=lerp(S.cvtTemp,cvtT,clamp(h*(cvtT>S.cvtTemp?0.015:0.006),0,1));
+      const brkHeat=S.brake*Math.abs(S.v)*1.9;
+      const brkCool=(S.brakeTemp-S.ambientT)*(0.012+spdK*0.00055);
+      S.brakeTemp=clamp(S.brakeTemp+(brkHeat-brkCool)*h,S.ambientT,680);
+      S.brakeFade=S.dyno?0:clamp((S.brakeTemp-380)/260,0,0.28);
+      const tyreHeat=(Math.abs(S.v)*0.055+Math.abs(S.latG)*0.75+S.skid*18)*(1-S.wet*0.55);
+      const tyreCool=(S.tyreTemp-S.ambientT)*(0.018+spdK*0.00035+S.wet*0.03);
+      S.tyreTemp=clamp(S.tyreTemp+(tyreHeat-tyreCool)*h,S.ambientT,125);
+      // electrical system: battery SoC, alternator charge & voltage sag
+      if(on){
+        const altOut=clamp((S.rpm-450)/550,0,1)*1.35;
+        S.battSoc=clamp(S.battSoc+(altOut-eLoad*0.55)*0.0035*h,0.15,1);
+        const sag=Math.max(0,eLoad-0.35)*(S.rpm<1100?0.48:0.22);
+        S.voltSag=lerp(S.voltSag,sag,clamp(h*10,0,1));
+      } else {
+        const drain=(S.ignition?0.18:0)+eLoad*0.85+(cranking?4.5:0);
+        S.battSoc=clamp(S.battSoc-drain*0.0018*h,0.15,1);
+        S.voltSag=lerp(S.voltSag,eLoad*0.35,clamp(h*8,0,1));
+      }
+      const restV=11.6+S.battSoc*1.05;
+      const vT=!S.ignition?(restV-S.voltSag*0.5):cranking?(9.2+S.battSoc*1.3+Math.sin(S.crankA*12.566)*0.45):on?(14.15+Math.min(0.25,S.rpm/22000)-S.voltSag):(restV-0.25-S.voltSag);
+      S.voltage=lerp(S.voltage,vT,clamp(h*(cranking?20:6),0,1));
       // fuel: BSFC ~245 g/kWh on indicated power + idle base
       if(on){
         const kW=Math.max(0,comb*S.w/1000);
-        const gps=kW*245/3600+0.08;
+        const gps=kW*245/3600+0.08+(S.acClutch?0.025:0);
         S.fuel=clamp(S.fuel-gps/740/P.tankL*100*h,0,100);
         S.lph=gps/740*3600; S.tripFuel+=gps/740*h;
       } else S.lph=0;
-      const dist=Math.abs(S.v)*h/1000;
       S.odometer+=dist; S.trip+=dist;
     }
 
@@ -879,7 +1014,7 @@ registerProcessor('engine-synth', EngineProc);`;
         return;
       }
       if(S.engine==="off"){ if(pn){ S.engine="cranking"; S.crankT=0; hooks.event({type:"solenoid"}); } else flash("SHIFT TO P/N"); return; }
-      if(S.engine!=="off") hooks.event({type:"shutoff"});
+      if(S.engine!=="off") hooks.event({type:"shutoff",hot:clamp((S.coolant-60)/38,0,1)});
       S.engine="off"; S.ignition=false; S.crankPending=-1; S.lock=false;
     }
     // realistic tuning stages: what a JDM 1.3 turbo typically gets at each step (+ GT PSP flywheel, engine-brake, cam & suspension)
@@ -993,8 +1128,8 @@ registerProcessor('engine-synth', EngineProc);`;
              spV:0, rpmV:0, spdNum:0, spdNumT:0, fuelDisp:S.fuel, tempDisp:0, lowFuel:false, tripPage:0 };
   // the car remembers its odometer, trip, fuel and oil between visits
   try{ const d=JSON.parse(localStorage.getItem("mdc-car")||"null");
-    if(d){ for(const k of ["odometer","trip","tripFuel","fuel","oilLevel"]) if(typeof d[k]==="number"&&isFinite(d[k])) S[k]=d[k]; ui.fuelDisp=S.fuel; } }catch(e){}
-  function saveCar(){ try{ localStorage.setItem("mdc-car",JSON.stringify({odometer:S.odometer,trip:S.trip,tripFuel:S.tripFuel,fuel:S.fuel,oilLevel:S.oilLevel})); }catch(e){} }
+    if(d){ for(const k of ["odometer","trip","tripFuel","fuel","oilLevel","oilAge","engineWear","battSoc"]) if(typeof d[k]==="number"&&isFinite(d[k])) S[k]=d[k]; ui.fuelDisp=S.fuel; } }catch(e){}
+  function saveCar(){ try{ localStorage.setItem("mdc-car",JSON.stringify({odometer:S.odometer,trip:S.trip,tripFuel:S.tripFuel,fuel:S.fuel,oilLevel:S.oilLevel,oilAge:S.oilAge,engineWear:S.engineWear,battSoc:S.battSoc})); }catch(e){} }
   setInterval(saveCar,5000); addEventListener("pagehide",saveCar);
 
 /* ============================== ROAD VIEW ==============================
@@ -1091,7 +1226,9 @@ registerProcessor('engine-synth', EngineProc);`;
     {id:"carbon",c:[44,48,56],    spec:0.36, carbon:true}
   ];
   const road={ pos:0, k:0, heading:0, camX:-1.8, latV:0, latA:0, lane:0, laneT:0, bump:0, bumpKick:false,
-    pitch:0, pitchV:0, roll:0, rollV:0, accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
+    pitch:0, pitchV:0, roll:0, rollV:0, heave:0, wall:0,
+    w4:[{z:0,vz:0},{z:0,vz:0},{z:0,vz:0},{z:0,vz:0}], wQ:[],
+    accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
     hour:(()=>{ const d=new Date(); return d.getHours()+d.getMinutes()/60; })() };
 
   const hash=n=>{ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); };
@@ -1316,24 +1453,58 @@ registerProcessor('engine-synth', EngineProc);`;
       road.changing=false;                       // lane change done: self-cancel the indicator
       if(road.lane===1) ui.right=false; else ui.left=false;
     }
-    // GT PSP 2nd-order spring-damper body pitch & roll (scaled by suspension stiffness) + grip coupling
+    // Phase 1.3: 4-wheel independent suspension (FL, FR, RL, RR) with wheelbase delay & live cockpit heave/pitch/roll
     const ay=road.k*v*v+latA;
     S.latG=ay; S.wet=road.wet;
     road.accF+=((v-road.lastV)/Math.max(dt,1e-3)-road.accF)*clamp(dt*7,0,1); road.lastV=v;
     const stiff=S.P.susp||1, invS=1/stiff;
-    const tPitch=clamp(-road.accF*0.0048*invS,-0.042,0.042);
-    const tRoll=clamp(-ay*0.0085*invS,-0.052,0.052);
-    const wn=9.5*Math.sqrt(stiff), damp=2*0.70*wn;
-    road.pitchV+=((tPitch-road.pitch)*wn*wn-damp*road.pitchV)*dt;
-    road.rollV+=((tRoll-road.roll)*wn*wn-damp*road.rollV)*dt;
-    road.pitch=clamp(road.pitch+road.pitchV*dt,-0.055,0.055);
-    road.roll=clamp(road.roll+road.rollV*dt,-0.058,0.058);
-    if(Math.abs(kmh)>10 && Math.random()<dt*Math.abs(kmh)/180){
+    const pT=clamp(-road.accF*0.0052*invS,-0.048,0.048);
+    const rT=clamp(-ay*0.0076*invS,-0.052,0.052);
+    // subtle per-wheel road micro-undulation (front wheels at road.pos, rear wheels 2.48 m behind)
+    const sF=road.pos, sR=road.pos-2.48, spK=clamp(Math.abs(kmh)/45,0,1);
+    const uFL=(Math.sin(sF*0.62)*0.0045+Math.sin(sF*1.73+0.4)*0.0022)*spK;
+    const uFR=(Math.sin(sF*0.62+0.55)*0.0045+Math.sin(sF*1.81+1.9)*0.0022)*spK;
+    const uRL=(Math.sin(sR*0.62)*0.0045+Math.sin(sR*1.73+0.4)*0.0022)*spK;
+    const uRR=(Math.sin(sR*0.62+0.55)*0.0045+Math.sin(sR*1.81+1.9)*0.0022)*spK;
+    // asymmetric bumps & expansion joints: hit front wheel(s) first, then matching rear wheel(s) after wheelbase/speed
+    if(Math.abs(kmh)>10 && Math.random()<dt*Math.abs(kmh)/175){
       road.bump=1; road.bumpKick=true;
-      road.pitchV+=(Math.random()-0.45)*0.16*invS; road.rollV+=(Math.random()-0.5)*0.12*invS;
-      audio.event({type:"bump",amt:0.1+Math.random()*0.22,gap:2.6/Math.max(2,Math.abs(v))});
+      const amt=0.11+Math.random()*0.22, kind=Math.random();
+      const hitL=kind<0.72, hitR=kind>0.28; // ~44% both wheels (joint), ~28% left only, ~28% right only
+      const kick=(0.22+amt*0.55)*invS;
+      if(hitL) road.w4[0].vz+=kick;
+      if(hitR) road.w4[1].vz+=kick*(hitL?0.95:1);
+      audio.event({type:"wheelBump",amt,rear:false});
+      road.wQ.push({t:2.48/Math.max(2,Math.abs(v)), hitL, hitR, kick:kick*0.85, amt:amt*0.78});
     }
+    for(let i=road.wQ.length-1;i>=0;i--){
+      const q=road.wQ[i]; q.t-=dt;
+      if(q.t<=0){
+        if(q.hitL) road.w4[2].vz+=q.kick;
+        if(q.hitR) road.w4[3].vz+=q.kick;
+        audio.event({type:"wheelBump",amt:q.amt,rear:true});
+        road.wQ.splice(i,1);
+      }
+    }
+    const tgtW=[pT-rT+uFL, pT+rT+uFR, -pT-rT+uRL, -pT+rT+uRR];
+    const wn=10.2*Math.sqrt(stiff), damp=2*0.68*wn, h2=dt*0.5;
+    for(let sub=0;sub<2;sub++){
+      for(let i=0;i<4;i++){
+        const w=road.w4[i];
+        w.vz+=((tgtW[i]-w.z)*wn*wn-damp*w.vz)*h2;
+        w.z=clamp(w.z+w.vz*h2,-0.085,0.085);
+      }
+    }
+    const fl=road.w4[0].z, fr=road.w4[1].z, rl=road.w4[2].z, rr=road.w4[3].z;
+    road.heave=clamp((fl+fr+rl+rr)*0.25,-0.06,0.06);
+    road.pitch=clamp(((fl+fr)-(rl+rr))*0.46,-0.055,0.055);
+    road.roll=clamp(((fr+rr)-(fl+rl))*0.48,-0.058,0.058);
+    road.pitchV=((road.w4[0].vz+road.w4[1].vz)-(road.w4[2].vz+road.w4[3].vz))*0.46;
+    road.rollV=((road.w4[1].vz+road.w4[3].vz)-(road.w4[0].vz+road.w4[2].vz))*0.48;
     road.bump*=Math.exp(-dt*16);
+    // structural slap-back echo near city facades, highway barriers, or sharp-curve guardrails
+    const wTgt=(road.biome==="city"?0.85:road.biome==="highway"?0.48:Math.abs(road.k)>0.0018?0.42:0.04)*(1-road.tunnel);
+    road.wall+=(wTgt-road.wall)*clamp(dt*3,0,1);
     updateTraffic(dt);
   }
 
@@ -2140,7 +2311,7 @@ registerProcessor('engine-synth', EngineProc);`;
     else if(road.bump>0.35) shake=1;
     CAM.f=(150-Math.min(200,kmh)*0.16)*K;
     CAM.s=road.pos; at(CAM.s,TMP); CAM.X=TMP.X; CAM.Y=TMP.Y; CAM.th=TMP.th; CAM.g=TMP.g;
-    CAM.h=CAM_H+shake*0.02;
+    CAM.h=CAM_H+road.heave+shake*0.02;
     CAM.lat=road.camX;
     CAM.hy=HZ+shake*K+road.pitch*CAM.f;
     prune(Math.floor(CAM.s/SEG)-28);
@@ -2277,7 +2448,8 @@ registerProcessor('engine-synth', EngineProc);`;
     S.v=0; S.vw=0; S.ax=0; S.slip=0; S.skid=0; S.tcs=0; S.abs=0; S.lock=false; S.pedal=0; S.brake=0;
     if(S.engine==="running"){ S.w=S.P.idle*Math.PI/30; S.rpm=S.P.idle; }
     road.camX=road.lane?1.8:-1.8; road.latV=0; road.latA=0; road.changing=false;
-    road.pitch=0; road.pitchV=0; road.roll=0; road.rollV=0;
+    road.pitch=0; road.pitchV=0; road.roll=0; road.rollV=0; road.heave=0; road.wQ.length=0;
+    for(const w of road.w4){ w.z=0; w.vz=0; }
     keys.clear();
   }
   failEl.addEventListener("pointerdown",e=>{ e.preventDefault(); if(ui.failT>0.8) restartRun(); });
@@ -2547,7 +2719,7 @@ registerProcessor('engine-synth', EngineProc);`;
     switch(ev.type){
       case "bov": if(Math.random()<0.75) react("excited",1.3,"bov",1); break;
       case "pop": if(Math.random()<0.25) react(Math.random()<0.5?"shock":"excited",0.9,"pop",1); break;
-      case "thump": road.pitchV-=(ev.amt<0.3?0.13:0.18)/(S.P.susp||1);
+      case "thump": { const k=(ev.amt<0.3?0.13:0.18)/(S.P.susp||1); road.w4[0].vz-=k; road.w4[1].vz-=k; road.w4[2].vz+=k; road.w4[3].vz+=k; }
         if(ev.amt<0.3){ if(Math.random()<0.35) react("cool",0.8,"shift",0); else mo.sqV+=ev.amt*3; } else react("content",0.9,Math.random()<0.5?"clunk":null,0); mo.sqV+=ev.amt*3; break;
       case "lever": if(mo.sayCool<1.5 && !mo.talkT){ bubble.textContent="→ "+S.gear; bubble.classList.add("show"); mo.bubbleT=0.9; mo.txt=""; } break;
       case "refuel": react("yum",1.6,"yum",2); break;
@@ -2890,7 +3062,6 @@ registerProcessor('engine-synth', EngineProc);`;
     hintEl.innerHTML=tr("hint");
     showTune();
     showPaint();
-    setCluster(ui.cluster,false);
     if(ui.failed) failEl.textContent=ui.runKm.toFixed(1)+" "+tr("km");
     if(soundButton.classList.contains("on")===false && !window.AudioContext && !window.webkitAudioContext) setSoundUI(false,tr("noAudio"));
   }
@@ -2901,7 +3072,7 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   const fuelBtn=$("btnFuel"), oilBtn=$("btnOil");
   fuelBtn.addEventListener("click",()=>{ S.fuel=100; pulse(fuelBtn,"fuelFull"); onSimEvent({type:"refuel"}); });
-  oilBtn.addEventListener("click",()=>{ S.oilLevel=100; pulse(oilBtn,"oilFull"); onSimEvent({type:"refuel"}); });
+  oilBtn.addEventListener("click",()=>{ S.oilLevel=100; S.oilAge=0; pulse(oilBtn,"oilFull"); onSimEvent({type:"refuel"}); });
   $("btnTrip").addEventListener("click",()=>{ S.trip=0; S.tripFuel=0; pulse($("btnTrip"),"trip0"); });
   // TUNE: realistic upgrade stages (saved); shows the resulting peak power
   ui.tune=(()=>{ try{ const v=+localStorage.getItem("mdc-tune"); return v>=0&&v<4?v:0; }catch(e){ return 0; } })();
@@ -2937,21 +3108,13 @@ registerProcessor('engine-synth', EngineProc);`;
     road.spawnT=3;
   });
   toggle("btnKeys",on=>hintEl.classList.toggle("hidden",!on));
-  const clusterBtn=$("btnCluster");
-  function setCluster(c,save){
-    ui.cluster=c; if(save){ try{ localStorage.setItem("mdc-cluster-style",c); }catch(e){} }
-    const an=ui.lang==="th"?"เข็ม":"ANALOG", dg=ui.lang==="th"?"ดิจิทัล":"DIGI";
-    clusterBtn.innerHTML=c==="analog"?"<b>"+an+"</b>/"+dg:an+"/<b>"+dg+"</b>";
-  }
-  clusterBtn.addEventListener("click",()=>setCluster(ui.cluster==="analog"?"digital":"analog",true));
-  setCluster("digital",false);   // v4: the pod is built around the digital cluster
   const fullBtn=$("btnFull");
   fullBtn.addEventListener("click",()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
   document.addEventListener("fullscreenchange",()=>fullBtn.classList.toggle("on",!!document.fullscreenElement));
   function syncMenu(){
     pauseBtn.classList.toggle("on",ui.paused);
     if(!fuelBtn.classList.contains("ok")) fuelBtn.classList.toggle("warn",S.fuel<15);
-    if(!oilBtn.classList.contains("ok")) oilBtn.classList.toggle("warn",S.oilLevel<20);
+    if(!oilBtn.classList.contains("ok")) oilBtn.classList.toggle("warn",S.oilLevel<20||S.oilAge>0.8);
   }
 
   /* ============================== DRAW ============================== */
@@ -3049,224 +3212,9 @@ registerProcessor('engine-synth', EngineProc);`;
     g.addColorStop(0,"rgba(0,0,0,0)"); g.addColorStop(0.15,color); g.addColorStop(0.85,color); g.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=g; ctx.fillRect(8,y,304,1);
   }
-  /* ============================== ANALOG CLUSTER ==============================
-     90s sport-style cluster: red brushed-metal plate, white dials, red needles,
-     drum odometer, fuel/temp twin dial, warning lamps in the plate slots.
-     ===================================================================== */
-  if(!ui.cluster) ui.cluster="digital";
-  const AN_START=215*Math.PI/180, AN_SWEEP=250*Math.PI/180;
-  const DIAL_FONT='Arial, Helvetica, sans-serif';
-  let plateTex=null;
-  function makePlate(){
-    const c=document.createElement("canvas"); c.width=320; c.height=198;
-    const g=c.getContext("2d");
-    g.fillStyle="#c3152c"; g.fillRect(0,0,320,198);
-    let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
-    for(let y=0;y<198;y++){ let x=0; while(x<320){ const len=3+rnd()*36, a=rnd()*0.11;
-      g.fillStyle=rnd()<0.5?"rgba(255,255,255,"+a.toFixed(3)+")":"rgba(0,0,0,"+a.toFixed(3)+")"; g.fillRect(x|0,y,Math.ceil(len),1); x+=len; } }
-    const gr=g.createLinearGradient(0,0,0,198);
-    gr.addColorStop(0,"rgba(0,0,0,.35)"); gr.addColorStop(0.3,"rgba(255,255,255,.06)"); gr.addColorStop(1,"rgba(0,0,0,.22)");
-    g.fillStyle=gr; g.fillRect(0,0,320,198);
-    return c;
-  }
   function rrPath(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-  function atext(str,x,y,size,color,align="center",weight="bold",italic=""){
-    ctx.font=italic+" "+weight+" "+size+"px "+DIAL_FONT; ctx.fillStyle=color; ctx.textAlign=align; ctx.textBaseline="middle"; ctx.fillText(String(str),x,y);
-  }
-  const angAt=f=>AN_START-clamp(f,0,1)*AN_SWEEP;
-  function face(cx,cy,r){
-    ctx.beginPath(); ctx.arc(cx,cy,r+2,0,Math.PI*2); ctx.fillStyle="#141416"; ctx.fill();
-    const g=ctx.createRadialGradient(cx-r*0.2,cy-r*0.25,r*0.1,cx,cy,r);
-    g.addColorStop(0,"#fbfbfc"); g.addColorStop(0.75,"#eceef1"); g.addColorStop(1,"#cfd3d8");
-    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
-  }
-  function ticks(cx,cy,r,max,step,midEvery,majEvery,fmt,labelR,labelSize){
-    for(let v=0;v<=max+1e-6;v+=step){
-      const a=angAt(v/max), maj=Math.abs(v/majEvery-Math.round(v/majEvery))<1e-6, mid=Math.abs(v/midEvery-Math.round(v/midEvery))<1e-6;
-      const len=maj?7:mid?4.5:2.5;
-      line(cx+Math.cos(a)*(r-len),cy-Math.sin(a)*(r-len),cx+Math.cos(a)*(r-1),cy-Math.sin(a)*(r-1),"#141416",maj?1.6:mid?1.1:0.8);
-      if(maj) atext(fmt(v),cx+Math.cos(a)*labelR,cy-Math.sin(a)*labelR,labelSize,"#141416");
-    }
-  }
-  function needle(cx,cy,a,len,tail=6){
-    const x2=cx+Math.cos(a)*len, y2=cy-Math.sin(a)*len, x0=cx-Math.cos(a)*tail, y0=cy+Math.sin(a)*tail;
-    line(x0+0.6,y0+0.8,x2+0.6,y2+0.8,"rgba(0,0,0,.25)",2.2);
-    line(x0,y0,x2,y2,"#e1222c",2.2);
-    line(x0,y0,x2,y2,"#ff6a6a",0.6);
-  }
-  function hub(cx,cy,r){
-    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fillStyle="#18181b"; ctx.fill();
-    ctx.beginPath(); ctx.arc(cx-1,cy-1,r*0.45,0,Math.PI*2); ctx.fillStyle="#3a3a40"; ctx.fill();
-  }
-  // mechanical drum counter: the last wheel rolls continuously, the others roll over only while the one to their right passes 9
-  function drum(x,y,value,digits,lastWhite){
-    ctx.save(); ctx.beginPath(); ctx.rect(x,y,digits*6,9); ctx.clip();
-    ctx.font="bold 7px Consolas, monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
-    let carry=value%1;
-    for(let i=digits-1;i>=0;i--){
-      const p=Math.pow(10,digits-1-i), d=Math.floor(value/p)%10, white=lastWhite&&i===digits-1;
-      rect(x+i*6,y,6,9,white?"#f1f1ee":"#101012");
-      ctx.fillStyle=white?"#101012":"#f1f1ee";
-      const off=Math.round(carry*9);
-      ctx.fillText(String(d),x+i*6+3.5,y+5-off); ctx.fillText(String((d+1)%10),x+i*6+3.5,y+14-off);
-      rect(x+i*6,y,1,9,"#2b2b30");
-      carry=d===9?Math.max(0,(carry-0.85)/0.15):0;
-    }
-    ctx.restore();
-    const sh=ctx.createLinearGradient(0,y,0,y+9); sh.addColorStop(0,"rgba(0,0,0,.55)"); sh.addColorStop(0.35,"rgba(0,0,0,0)"); sh.addColorStop(0.65,"rgba(0,0,0,0)"); sh.addColorStop(1,"rgba(0,0,0,.55)");
-    ctx.fillStyle=sh; ctx.fillRect(x,y,digits*6,9);
-    ctx.strokeStyle="#5a5a60"; ctx.lineWidth=1; ctx.strokeRect(x-0.5,y-0.5,digits*6+1,10);
-  }
-  function lcd(x,y,w,h,str,color="#ff8a4a"){
-    rrPath(x,y,w,h,3); ctx.fillStyle="#0c0d0f"; ctx.fill(); ctx.strokeStyle="#4a1018"; ctx.lineWidth=1; ctx.stroke();
-    ctx.font="bold 7px Consolas, monospace"; ctx.fillStyle=color; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(str,x+w/2,y+h/2+0.5);
-  }
-  function slot(x,y,label,on,color){
-    // recessed window in the plate
-    rrPath(x,y,18,9,3.5); ctx.fillStyle="#120406"; ctx.fill();
-    ctx.strokeStyle="rgba(0,0,0,.65)"; ctx.lineWidth=1; ctx.stroke();
-    if(on){
-      ctx.save();
-      ctx.shadowColor=color; ctx.shadowBlur=7;
-      const g=ctx.createLinearGradient(0,y,0,y+9); g.addColorStop(0,"#ffffff"); g.addColorStop(0.35,color); g.addColorStop(1,color);
-      rrPath(x+1,y+1,16,7,3); ctx.fillStyle=g; ctx.globalAlpha=0.92; ctx.fill();
-      ctx.restore();
-      ctx.font="bold 6px Consolas, monospace"; ctx.fillStyle="rgba(20,4,6,.9)"; ctx.textAlign="center"; ctx.textBaseline="middle";
-      ctx.fillText(label,x+9,y+5);
-    } else {
-      line(x+3,y+1.5,x+15,y+1.5,"rgba(255,255,255,.05)",1);
-      ctx.font="bold 6px Consolas, monospace"; ctx.fillStyle="#3a1219"; ctx.textAlign="center"; ctx.textBaseline="middle";
-      ctx.fillText(label,x+9,y+5);
-    }
-  }
-  function gearWindow(ign){
-    const gears=["P","R","N","D","S","L"], cell=9, stepped=ign&&(S.manual||S.gear==="S"||S.dstep);
-    const w=gears.length*cell+cell+6, x0=160-w/2, y0=172, h=13;
-    // recessed black window
-    rrPath(x0,y0,w,h,4); ctx.fillStyle="#08080a"; ctx.fill();
-    ctx.strokeStyle="#2a0a0f"; ctx.lineWidth=1.2; ctx.stroke();
-    line(x0+4,y0+1.5,x0+w-4,y0+1.5,"rgba(0,0,0,.6)",1);
-    line(x0+4,y0+h+0.5,x0+w-4,y0+h+0.5,"rgba(255,255,255,.12)",1);
-    gears.forEach((g,i)=>{
-      const cx=x0+3+cell/2+i*cell, cy=y0+h/2+0.5, on=ign&&S.gear===g;
-      ctx.save();
-      if(on){
-        const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,7); glow.addColorStop(0,"rgba(255,214,150,.55)"); glow.addColorStop(1,"rgba(255,214,150,0)");
-        ctx.fillStyle=glow; ctx.fillRect(cx-7,cy-7,14,14);
-        ctx.shadowColor="rgba(255,190,110,.95)"; ctx.shadowBlur=5;
-      }
-      ctx.font="bold 8px Arial, Helvetica, sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
-      ctx.fillStyle=on?"#fff6e2":ign?"#3d3f46":"#24252a"; ctx.fillText(g,cx,cy);
-      ctx.restore();
-    });
-    // step number cell
-    const sx=x0+3+cell/2+gears.length*cell+2, sy=y0+h/2+0.5;
-    line(sx-cell/2-1,y0+3,sx-cell/2-1,y0+h-3,"#202126",1);
-    ctx.save();
-    if(stepped){ ctx.shadowColor="rgba(255,170,60,.95)"; ctx.shadowBlur=5; }
-    ctx.font="bold 8px Arial, Helvetica, sans-serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
-    ctx.fillStyle=stepped?"#ffc266":"#24252a"; ctx.fillText(stepped?String(S.vgear+1):"-",sx,sy);
-    ctx.restore();
-  }
-  function drawAnalog(now){
-    if(!plateTex) plateTex=makePlate();
-    // bezel + hood
-    ctx.fillStyle="#08090b"; ctx.fillRect(0,0,320,198);
-    ctx.save(); rrPath(4,14,312,180,44); ctx.clip(); ctx.drawImage(plateTex,0,0);
-    const hood=ctx.createLinearGradient(0,14,0,48); hood.addColorStop(0,"rgba(0,0,0,.55)"); hood.addColorStop(1,"rgba(0,0,0,0)");
-    ctx.fillStyle=hood; ctx.fillRect(0,14,320,34); ctx.restore();
-    rrPath(4.5,14.5,311,179,44); ctx.strokeStyle="#2a0a0f"; ctx.lineWidth=1.5; ctx.stroke();
-
-    let sweep=null;
-    if(S.sweepT<1.5){ const t=S.sweepT, e=u=>1-Math.pow(1-clamp(u,0,1),3); sweep=t<0.6?e(t/0.6):t<0.8?1:1-e((t-0.8)/0.7); }
-    const blinkOn=(now%320)<160, ign=S.ignition, run=S.engine==="running";
-
-    // ---- tachometer (0-8 x1000, red zone from 6.5)
-    const tx=52, ty=110, tr=42;
-    face(tx,ty,tr);
-    ctx.save(); ctx.beginPath(); ctx.arc(tx,ty,tr-1,-angAt(S.P.limit/8000),-angAt(1),false); ctx.arc(tx,ty,tr-12,-angAt(1),-angAt(S.P.limit/8000),true); ctx.closePath(); ctx.clip();
-    ctx.strokeStyle="#e1222c"; ctx.lineWidth=1.3; for(let i=-60;i<60;i+=3){ ctx.beginPath(); ctx.moveTo(tx+i,ty-40); ctx.lineTo(tx+i+40,ty+40); ctx.stroke(); }
-    ctx.restore();
-    ticks(tx,ty,tr,8,0.25,0.5,1,v=>v,tr-14,9);
-    atext("x1000r/min",tx,ty-15,5.5,"#141416");
-    const rpmF=sweep!=null?sweep:clamp(ui.dispRpm/8000,0,1);
-    lcd(tx-14,ty+14,28,10,(S.map>=1?"+":"")+(sweep!=null?"0.00":(S.map-1).toFixed(2)),S.map>1.02?"#ffb72b":"#ff8a4a");
-    needle(tx,ty,angAt(rpmF),tr-5);
-    hub(tx,ty,5);
-
-    // ---- speedometer (0-240 km/h) with drum odometer + trip
-    const sx=160, sy=100, sr=66;
-    face(sx,sy,sr);
-    ticks(sx,sy,sr,240,5,10,20,v=>v,sr-15,8);
-    atext("km/h",sx,sy-36,7,"#141416");
-    drum(sx-18,sy-26,S.odometer%1000000,6,false);
-    drum(sx-12,sy+14,(S.trip*10)%10000,4,true);
-    atext("TINY TURBO",sx,sy+38,6.5,"#141416","center","bold","italic");
-    const spF=sweep!=null?sweep:clamp(ui.dispSpeed/240,0,1);
-    needle(sx,sy,angAt(spF),sr-6,8);
-    hub(sx,sy,7);
-
-    // ---- fuel + temperature twin dial
-    const fx=268, fy=110, fr=42;
-    face(fx,fy,fr);
-    // two half-gauges facing each other: fuel pivot on the left, temp pivot on the right
-    const fpX=fx-23, tpX=fx+23;
-    const arcTicks=(px,a0,a1,n,redFrom)=>{ for(let i=0;i<=n;i++){
-      const a=(a0+(a1-a0)*i/n)*Math.PI/180, big=i===0||i===n||i===n/2, r0=big?9.5:11.5;
-      line(px+Math.cos(a)*r0,fy-Math.sin(a)*r0,px+Math.cos(a)*14.5,fy-Math.sin(a)*14.5,redFrom!=null&&i>=redFrom?"#e1222c":"#141416",big?1.6:1); } };
-    arcTicks(fpX,-55,55,8,null);           // E (bottom) .. F (top), ticks on the right of the pivot
-    arcTicks(tpX,235,125,8,7);             // C (bottom) .. H (top), ticks on the left, red end at H
-    const lab=(px,deg,r,t)=>atext(t,px+Math.cos(deg*Math.PI/180)*r,fy-Math.sin(deg*Math.PI/180)*r,8,"#141416");
-    lab(fpX,66,21,"F"); lab(fpX,-66,21,"E"); lab(tpX,114,21,"H"); lab(tpX,246,21,"C");
-    atext("⛽",fpX-8,fy+10,6,S.fuel<15&&ign?"#e1222c":"#3a3a40");
-    atext("♨",tpX+8,fy+10,6,S.coolant>108&&ign?"#e1222c":"#3a3a40");
-    line(fx,fy-24,fx,fy+24,"rgba(20,20,22,.18)",1);
-    const fuelF=sweep!=null?sweep:ui.fuelDisp/100, tempF=sweep!=null?sweep:clamp((ui.tempDisp-40)/90,0,1);
-    needle(fpX,fy,(-55+110*fuelF)*Math.PI/180,13.5,3); hub(fpX,fy,3.5);
-    needle(tpX,fy,(235-110*tempF)*Math.PI/180,13.5,3); hub(tpX,fy,3.5);
-
-    // ---- warning lamps in the plate slots
-    const sig=v=>v&&ui.blink, bulb=ign&&S.sweepT<2.2;
-    slot(22,24,"◀",(ign||ui.hazard)&&sig(ui.left||ui.hazard),"#2bff6a");
-    slot(44,24,"CHK",bulb||ign&&!run,"#ffb72b");
-    slot(66,24,"OIL",bulb||ign&&S.oilPressure<0.3,"#ff3b3b");
-    slot(33,38,"BAT",bulb||ign&&S.voltage<13,"#ff3b3b");
-    slot(55,38,"BRK",bulb||ign&&S.handbrake,"#ff3b3b");
-    slot(77,38,"CLD",bulb||ign&&S.coolant<50,"#4f8cff");
-    slot(236,24,"TRB",bulb||ign&&run&&S.map>1.02,"#4fb3ff");
-    slot(258,24,"REV",bulb||ign&&S.limiter&&blinkOn,"#ff3b3b");
-    slot(280,24,"▶",(ign||ui.hazard)&&sig(ui.right||ui.hazard),"#2bff6a");
-    slot(225,38,"CAM",bulb&&S.P.cam>0||ign&&run&&S.camOn,"#2bff6a");
-    slot(247,38,"ECO",bulb||ign&&run&&S.lph>0&&S.v>3&&(S.v*3.6)/S.lph>16,"#2bff6a");
-    slot(269,38,"FUEL",bulb||ign&&ui.lowFuel,"#ffb72b");
-    slot(78,173,"ABS",bulb||ign&&S.abs>0&&blinkOn,"#ffb72b");
-    slot(100,173,"TC",ign&&run&&S.lock,"#2bff6a");
-    slot(202,173,"STEP",ign&&run&&(S.dstep||S.manual||S.gear==="S"),"#ffb72b");
-    slot(223,173,"TCS",bulb||ign&&(!S.tcsOn||S.tcs>0&&blinkOn),"#ffb72b");
-
-    // ---- backlit gear indicator under the speedo
-    gearWindow(ign);
-
-    // ---- small LCDs: clock + oil pressure
-    const d=new Date();
-    lcd(20,166,44,12,String(d.getHours()).padStart(2,"0")+(blinkOn?":":" ")+String(d.getMinutes()).padStart(2,"0"),"#ff8a4a");
-    const tp=ui.tripPage===0?"OIL "+S.oilPressure.toFixed(1):tripPage().replace(" km/L","").replace(" km","");
-    lcd(244,166,56,12,tp,ui.tripPage===0&&S.oilPressure<0.3&&ign?"#ff3b3b":"#ff8a4a");
-
-    // lens glare
-    ctx.save(); rrPath(4,14,312,180,44); ctx.clip();
-    const gl=ctx.createLinearGradient(0,14,0,90); gl.addColorStop(0,"rgba(255,255,255,.07)"); gl.addColorStop(1,"rgba(255,255,255,0)");
-    ctx.fillStyle=gl; ctx.beginPath(); ctx.moveTo(4,14); ctx.lineTo(316,14); ctx.lineTo(316,40); ctx.quadraticCurveTo(160,70,4,40); ctx.fill(); ctx.restore();
-
-    if(!S.ignition){
-      rect(0,0,320,198,"rgba(0,0,0,.62)");
-      text("IGNITION OFF",160,96,14,C.white,"center","bold");
-      text("PRESS I TO START",160,112,7,"#c9cdd3","center");
-    }
-    if(ui.paused) text("PAUSED",160,8,8,C.amber,"center","bold");
-  }
-
-  // trip computer: T key or a tap on the cluster cycles the page
+  // trip computer: T key or a tap on the cluster cycles the page (9 pages incl. Phase 1 telemetry)
+  const TRIP_PAGES=9;
   function outsideTemp(){ const h=((road.hour%24)+24)%24; return 27+4.5*Math.sin((h-9)/24*Math.PI*2)-4*road.rain-(road.biome==="forest"?3:0); }
   function tripPage(){
     const avg=S.tripFuel>0.02?S.trip/S.tripFuel:0, fuelL=S.fuel/100*S.P.tankL, kmh=Math.abs(S.v*3.6);
@@ -3275,12 +3223,15 @@ registerProcessor('engine-synth', EngineProc);`;
       case 1: return "AVG "+(avg>0?Math.min(99.9,avg).toFixed(1):"--.-")+" km/L";
       case 2: return "RANGE "+Math.round(fuelL*(avg>3?Math.min(avg,25):14))+" km";
       case 3: return "INST "+(kmh<3||S.engine!=="running"?"--.-":S.lph<=0.001?"99.9":Math.min(99.9,kmh/S.lph).toFixed(1))+" km/L";
-      default: return "OUT "+Math.round(outsideTemp())+"\u00b0C";
+      case 4: return "OUT "+Math.round(outsideTemp())+"\u00b0C";
+      case 5: return "AFR "+(S.afr>0?S.afr.toFixed(1):"--.-")+" IAT "+Math.round(S.iat)+"\u00b0";
+      case 6: return "OIL LIFE "+Math.round((1-S.oilAge)*100)+"%";
+      case 7: return "CVT "+Math.round(S.cvtTemp)+"\u00b0 BRK "+Math.round(S.brakeTemp)+"\u00b0";
+      default: return "TYRE "+Math.round(S.tyreTemp)+"\u00b0 BAT "+Math.round(S.battSoc*100)+"%";
     }
   }
-  canvas.addEventListener("pointerdown",()=>{ ui.tripPage=(ui.tripPage+1)%5; });
+  canvas.addEventListener("pointerdown",()=>{ ui.tripPage=(ui.tripPage+1)%TRIP_PAGES; });
   function draw(now){
-    if(ui.cluster==="analog"){ drawAnalog(now); return; }
     ctx.clearRect(0,0,320,198);   // v4: the binnacle pod draws the smoked lens behind this layer
     const vg=ctx.createRadialGradient(160,88,20,160,88,170);
     vg.addColorStop(0,"rgba(40,90,160,.12)"); vg.addColorStop(1,"rgba(0,0,0,0)");
@@ -3306,13 +3257,13 @@ registerProcessor('engine-synth', EngineProc);`;
     // warning lamps (bulb check while ignition on / engine off)
     const ign=S.ignition, run=S.engine==="running";
     const bulb=ign&&S.sweepT<2.2;   // every lamp lights for a moment at key-on, like a real bulb check
-    lamp(26,94,"CHECK",bulb||ign&&(!run||S.oilLevel<5),C.amber);
-    lamp(58,94,"OIL",bulb||ign&&S.oilPressure<0.3,C.red);
-    lamp(26,106,"BATT",bulb||ign&&S.voltage<13,C.red);
+    lamp(26,94,"CHECK",bulb||ign&&(!run||S.oilLevel<10||S.overheat),C.amber);
+    lamp(58,94,"OIL",bulb||ign&&((S.oilPressure<0.5&&(!run||S.knock<0.25||blinkOn))||S.oilLevel<15),C.red);
+    lamp(26,106,"BATT",bulb||ign&&S.voltage<12.8,C.red);
     lamp(58,106,"BRAKE",bulb||ign&&S.handbrake,C.red);
     lamp(26,118,"TURBO",bulb||ign&&run&&S.map>1.02,C.blue);
     lamp(58,118,"ECO",bulb||ign&&run&&S.lph>0&&S.v>3&&(S.v*3.6)/S.lph>16,C.green);
-    lamp(26,130,"COLD",bulb||ign&&S.coolant<50,"#3f8cff");
+    lamp(26,130,S.overheat&&ign?"HOT!":"COLD",bulb||ign&&(S.coolant<50||S.overheat),S.overheat&&ign?C.red:"#3f8cff");
     lamp(58,130,"FUEL",bulb||ign&&ui.lowFuel,C.amber);
     lamp(264,94,"TCS",bulb||ign&&(!S.tcsOn||S.tcs>0&&blinkOn),C.amber);
     lamp(264,106,"ABS",bulb||ign&&S.abs>0&&blinkOn,C.amber);
@@ -3340,11 +3291,11 @@ registerProcessor('engine-synth', EngineProc);`;
     // lower info rows
     fadeLine(150,"#2d3746");
     text("OIL P",12,162,8,C.white);
-    text(S.oilPressure.toFixed(1)+" bar",79,162,9,C.white);
-    text("C.TEMP",205,162,8,C.white);
-    text(Math.round(S.coolant)+"°C",305,162,9,C.white,"right");
+    text(S.oilPressure.toFixed(1)+" bar",79,162,9,(run&&S.oilPressure<0.5)?C.red:C.white);
+    text(S.radFan?"C.FAN":"C.TEMP",205,162,8,S.radFan?C.blue:C.white);
+    text(Math.round(S.coolant)+"°C",305,162,9,S.overheat?C.red:C.white,"right");
     text("OIL T",12,179,8,C.white);
-    text(Math.round(S.oilTemp)+"°C",61,179,9,C.white);
+    text(Math.round(S.oilTemp)+"°C",61,179,9,S.oilTemp>115?C.amber:C.white);
     text("LEVEL",112,179,7,C.muted);
     text(Math.round(S.oilLevel)+"%",158,179,9,S.oilLevel<20?C.red:C.white);
     text("▣ VOLT",205,179,8,C.white);
@@ -3750,9 +3701,16 @@ registerProcessor('engine-synth', EngineProc);`;
     cab.charmA=clamp(cab.charmA,-1.25,1.25); cab.charmB=clamp(cab.charmB,-0.95,0.95);
     cab.charmBodyA=clamp(cab.charmBodyA,-1.45,1.45); cab.tailA=clamp(cab.tailA,-1.55,1.55);
     cab.charmTwist=clamp(cab.charmTwist,-1.35,1.35); cab.charmY=clamp(cab.charmY,-0.08,0.08);
-    // A/C: compressor load on the engine and cabin temperature
+    // A/C compressor request, electrical accessory load & cabin temperature
     const run=S.engine==="running";
-    S.acLoad=v4.ac&&run&&S.runT>2.5?4.5+v4.fan*0.6:0;   // the compressor cuts in a moment after start
+    S.ambientT=outsideT();
+    S.acReq=!!v4.ac; S.acFan=v4.fan;
+    const hLoad=ENV.head?(ENV.hi?0.42:0.24):0;
+    const wLoad=S.ignition&&v4.wipers?0.12+v4.wipers*0.04:0;
+    const fLoad=S.ignition?v4.fan*0.055:0;
+    const rLoad=S.ignition&&v4.radio?0.05:0;
+    const hnLoad=cab.horn?0.26:0;
+    S.elecLoad=hLoad+wLoad+fLoad+rLoad+hnLoad+(ui.hazard?0.06:0);
     if(cab.cabinT==null) cab.cabinT=outsideT()+5;
     const tgt=v4.ac&&run?v4.temp:outsideT()+(S.ignition?0:3);
     cab.cabinT+=(tgt-cab.cabinT)*clamp(dt*(v4.ac&&run?0.05:0.01),0,1);
@@ -4286,7 +4244,7 @@ registerProcessor('engine-synth', EngineProc);`;
     if(k==="-"||k==="_"||e.code==="NumpadSubtract") sim.manualShift(-1);
     if(k==="i") sim.ignitionPress();
     if(k==="escape") ui.paused=!ui.paused;
-    if(k==="t") ui.tripPage=(ui.tripPage+1)%5;
+    if(k==="t") ui.tripPage=(ui.tripPage+1)%TRIP_PAGES;
     if(k===" ") S.handbrake=true;
   },{passive:false});
   window.addEventListener("keyup",e=>{
@@ -4349,7 +4307,10 @@ registerProcessor('engine-synth', EngineProc);`;
         crankP:S.engine==="cranking"?clamp(S.crankT/0.65,0,1):0, rev:S.gear==="R"&&S.ignition?1:0,
         wg:run&&S.thr>0.55?clamp((S.map-1-0.78*(S.gear==="S"||S.manual?1:0.9))/0.15,0,1):0,
         rain:road.rain*(1-road.tunnel), tunnel:road.tunnel,
-        skid:run||Math.abs(S.v)>1?S.skid:0, cam:S.camOn?S.P.cam*6:0
+        skid:run||Math.abs(S.v)>1?S.skid:0, cam:S.camOn?S.P.cam*6:0,
+        abs:S.abs>0?1:0, tcs:S.tcs>0?1:0, radFan:S.radFan?1:0, wall:road.wall,
+        wear:clamp(S.engineWear*0.7+S.oilAge*0.45,0,1), knock:S.knock,
+        chime:Math.abs(S.v*3.6)>105?1:0, brkFade:S.brakeFade
       });
     }
     draw(now);
