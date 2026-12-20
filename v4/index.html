@@ -1226,7 +1226,7 @@ registerProcessor('engine-synth', EngineProc);`;
     {id:"carbon",c:[44,48,56],    spec:0.36, carbon:true}
   ];
   const road={ pos:0, k:0, heading:0, camX:-1.8, latV:0, latA:0, lane:0, laneT:0, bump:0, bumpKick:false,
-    pitch:0, pitchV:0, roll:0, rollV:0, heave:0, wall:0,
+    pitch:0, pitchV:0, roll:0, rollV:0, heave:0, wall:0, backfire:0,
     w4:[{z:0,vz:0},{z:0,vz:0},{z:0,vz:0},{z:0,vz:0}], wQ:[],
     accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
     hour:(()=>{ const d=new Date(); return d.getHours()+d.getMinutes()/60; })() };
@@ -1699,11 +1699,11 @@ registerProcessor('engine-synth', EngineProc);`;
       }
     }
 
-    // nearby traffic cars (contact shadow + 2D red tail/brake light ground pool)
+    // nearby traffic cars (contact shadow + 2D red tail/brake or oncoming headlight ground pool)
     SCAN_CARS.length=0;
     for(const c of road.cars){
       const ds=c.pos-s;
-      if(ds>-5.2 && ds<15){ SCAN_CARS.push(c,ds); }
+      if(ds>-5.2 && ds<(c.oncoming?28:15)){ SCAN_CARS.push(c,ds); }
     }
     const nSC=SCAN_CARS.length;
 
@@ -1848,13 +1848,21 @@ registerProcessor('engine-synth', EngineProc);`;
         }
       }
 
-      // traffic cars: contact shadow + 2D red tail/brake ground pool
+      // traffic cars: contact shadow + 2D red tail/brake pool OR oncoming dual headlight pool
       for(let ci=0;ci<nSC;ci+=2){
         const c=SCAN_CARS[ci], ds=SCAN_CARS[ci+1], dx=xw-c.x, adx=dx<0?-dx:dx;
         if(ds<=0.25 && adx<1.02){
           const sh=0.32+0.68*clamp((adx-0.75)/0.27,0,1);
           lr*=sh; lg*=sh; lb*=sh;
-        } else if(ds>0 && adx<4.2){
+        } else if(ds>0 && c.oncoming && adx<5.2){
+          const hk=1.35/(1+ds*ds*0.018+dx*dx*0.36);
+          const hR=c.hid?0.92:1.05, hG=c.hid?0.98:0.95, hB=c.hid?1.12:0.78;
+          lr+=hk*hR; lg+=hk*hG; lb+=hk*hB;
+          if(isAsph && wet>0.05){
+            const hsp=hk*wet*(0.45+0.9*pud)/(1+dx*dx*0.9);
+            sr+=255*hR*hsp; sg2+=255*hG*hsp; sb+=255*hB*hsp;
+          }
+        } else if(ds>0 && !c.oncoming && adx<4.2){
           const brkM=c.braking?1.45:0.52;
           const reach=c.braking?0.055:0.11;
           const rk=brkM/(1+ds*ds*reach+dx*dx*0.65);
@@ -1937,6 +1945,168 @@ registerProcessor('engine-synth', EngineProc);`;
     }
   }
   const P0={},P1={},P2={},P3={};
+  // ---------- PS1 GT2 / GT PSP pre-baked low-res pixel sprites (trees, pines, palms, bushes, rocks)
+  const SPR=(()=>{
+    const mk=(w,h)=>{ const c=document.createElement("canvas"); c.width=w; c.height=h; const g=c.getContext("2d"); g.imageSmoothingEnabled=false; return {c,g,w,h}; };
+    let sd=1337; const rnd=()=>{ sd=(sd*1664525+1013904223)>>>0; return sd/4294967296; };
+    const BAYER=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+    const px=(g,x,y,col)=>{ g.fillStyle=col; g.fillRect(x|0,y|0,1,1); };
+    // Organic dappled foliage cluster with directional top-left sun highlight, midtone, and deep shadow
+    function leafBlob(g,cx,cy,rx,ry,pal,seed){
+      const x0=Math.floor(cx-rx-1), x1=Math.ceil(cx+rx+1), y0=Math.floor(cy-ry-1), y1=Math.ceil(cy+ry+1);
+      for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+        const dx=(x-cx)/rx, dy=(y-cy)/ry, d2=dx*dx+dy*dy;
+        const n=Math.sin(x*1.7+y*2.3+seed)*0.18+Math.sin(x*3.9-y*3.1+seed*2)*0.12;
+        if(d2+n>1.0) continue;
+        // directional lighting (sun upper-left) + Bayer dithered bands
+        const lit=clamp(0.56-dx*0.36-dy*0.44-d2*0.18+(Math.sin(x*5.1+y*4.7+seed)*0.12),0,0.99);
+        const b=(BAYER[y&3][x&3]/16-0.5)*0.22;
+        const idx=clamp(Math.floor((lit+b)*pal.length),0,pal.length-1);
+        px(g,x,y,pal[idx]);
+      }
+    }
+    // 1. Broadleaf trees (2 variants: lush green & warm olive/summer)
+    const trees=[];
+    const tPals=[["#16341e","#23522b","#357438","#4f9646","#74b85a"],["#1e361b","#315626","#487832","#659840","#8ab852"]];
+    for(let v=0;v<2;v++){
+      const {c,g}=mk(48,64);
+      // textured gnarled trunk + root flare + branch forks
+      for(let y=28;y<63;y++){
+        const t=(y-28)/35, hw=1.8+t*2.4+(t>0.85?(t-0.85)*12:0), ox=Math.sin(y*0.18+v)*1.2;
+        for(let x=Math.floor(24+ox-hw);x<=Math.ceil(24+ox+hw);x++){
+          const side=(x-(24+ox))/Math.max(1,hw);
+          const bark=side<-0.2?"#6c4c34":side<0.3?"#523824":"#352317";
+          px(g,x,y,((x+y*3+v)&3)===0&&side<0.2?"#7d5a3e":bark);
+        }
+      }
+      // upper branch stubs peeking into canopy
+      for(let k=0;k<12;k++){ px(g,23-k*0.6,34-k*0.7,"#462f1e"); px(g,25+k*0.5,33-k*0.6,"#3a2618"); }
+      // layered canopy clumps (back shadow -> mid crown -> front lit clusters)
+      const pal=tPals[v];
+      leafBlob(g,24,25,18,14,pal,1.1+v*5);
+      leafBlob(g,14,22,12,10,pal,2.4+v*5);
+      leafBlob(g,34,24,11,9,pal,3.7+v*5);
+      leafBlob(g,22,14,13,10,pal,4.9+v*5);
+      leafBlob(g,30,17,10,8,pal,6.2+v*5);
+      leafBlob(g,18,29,9,7,pal,7.5+v*5);
+      trees.push(c);
+    }
+    // 2. Alpine / mountain pines (2 variants)
+    const pines=[];
+    const pPals=[["#0f2b1d","#19462d","#26643e","#3c8550"],["#122e22","#1e4c36","#2d6b4a","#468c60"]];
+    for(let v=0;v<2;v++){
+      const {c,g}=mk(40,64);
+      // trunk
+      for(let y=46;y<63;y++) for(let x=18;x<=21;x++) px(g,x,y,x<20?"#5c3e28":"#3a2618");
+      // tiered boughs bottom-up with jagged needle fringes
+      const pal=pPals[v];
+      for(let tier=0;tier<6;tier++){
+        const ty=49-tier*8, hw=17-tier*2.5, th=11-tier*0.6;
+        for(let dy=0;dy<th;dy++){
+          const f=dy/th, w=hw*(1-f*0.85);
+          for(let dx=-Math.ceil(w);dx<=Math.ceil(w);dx++){
+            const jag=Math.sin((dx+tier*7)*1.9)*1.4;
+            if(Math.abs(dx)>w+jag) continue;
+            const lit=clamp(0.45-dx/Math.max(1,hw)*0.35+(1-f)*0.32-(tier===0?0.12:0),0,0.99);
+            const b=(BAYER[(ty-dy)&3][(20+dx)&3]/16-0.5)*0.24;
+            px(g,20+dx,ty-dy,pal[clamp(Math.floor((lit+b)*pal.length),0,pal.length-1)]);
+          }
+        }
+      }
+      pines.push(c);
+    }
+    // 3. Coastal coconut palm (arched ringed trunk + lush curved fronds + coconuts)
+    const palms=[];
+    for(let v=0;v<2;v++){
+      const {c,g}=mk(48,64);
+      const lean=v?9:-7;
+      for(let y=18;y<63;y++){
+        const t=(63-y)/45, cx=24+lean*t*t, hw=1.4+(1-t)*1.8;
+        const ring=((y>>1)&1);
+        for(let x=Math.floor(cx-hw);x<=Math.ceil(cx+hw);x++){
+          const side=(x-cx)/hw;
+          px(g,x,y,side<-0.1?(ring?"#9c7d56":"#846846"):(ring?"#6c5337":"#543f2a"));
+        }
+      }
+      const tx=24+lean, ty=18;
+      // 7 arching feathered fronds
+      const fAngles=[-2.9,-2.35,-1.7,-0.9,-0.25,0.28,0.75];
+      for(let fi=0;fi<fAngles.length;fi++){
+        const ang=fAngles[fi]+(v?0.1:-0.08), flen=15+(fi%2)*4;
+        for(let k=1;k<flen;k++){
+          const fx=tx+Math.cos(ang)*k, fy=ty+Math.sin(ang)*k*0.62+k*k*0.036;
+          px(g,fx,fy,k<flen*0.5?"#58a84e":"#3b7c38");
+          // hanging leaflets
+          const drop=2+Math.sin(k/flen*Math.PI)*3.8;
+          for(let d=1;d<=drop;d++) px(g,fx+(Math.cos(ang)>0?-0.3:0.3)*d,fy+d,d<2?"#448c3e":"#235628");
+        }
+      }
+      // coconut cluster
+      leafBlob(g,tx-1,ty+2,2.3,2.2,["#4a3219","#6d4a26","#8c6335"],9);
+      leafBlob(g,tx+2,ty+2,2.1,2.0,["#4a3219","#6d4a26","#8c6335"],12);
+      palms.push(c);
+    }
+    // 4. Thai Sugar Palm (Ton Tan: tall ringed trunk + full fan-leaf crown)
+    const spalms=[];
+    for(let v=0;v<1;v++){
+      const {c,g}=mk(32,64);
+      for(let y=16;y<63;y++){
+        const t=(63-y)/47, hw=1.2+(1-t)*1.2;
+        for(let x=Math.floor(16-hw);x<=Math.ceil(16+hw);x++) px(g,x,y,x<16?((y&2)?"#6b5848":"#554538"):"#3c3128");
+      }
+      leafBlob(g,16,14,11,9,["#1b4424","#2b6232","#428540","#62a852"],21);
+      for(let a=0;a<12;a++){ const ang=a/12*Math.PI*2; for(let r=9;r<13.5;r++) px(g,16+Math.cos(ang)*r,14+Math.sin(ang)*r*0.85,r>11?"#62a852":"#2b6232"); }
+      spalms.push(c);
+    }
+    // 5. Roadside bushes & mossy rocks
+    const bushes=[], rocks=[];
+    for(let v=0;v<2;v++){
+      const {c,g}=mk(32,24);
+      leafBlob(g,16,15,12,7,tPals[v],30+v*4);
+      leafBlob(g,11,13,7,6,tPals[v],33+v*4);
+      leafBlob(g,22,14,7,5,tPals[v],36+v*4);
+      bushes.push(c);
+    }
+    { const {c,g}=mk(32,24);
+      leafBlob(g,16,15,12,8,["#484644","#696560","#8b867e","#b2aca2"],50);
+      leafBlob(g,11,12,6,5,["#585652","#7d7972","#a6a096","#c4beb2"],54);
+      // subtle moss cap
+      leafBlob(g,14,10,5,2.5,["#2d5428","#477838","#659648"],58);
+      rocks.push(c); }
+    const tmp=mk(64,64);
+    return {trees,pines,palms,spalms,bushes,rocks,tmp};
+  })();
+  // Draw a pre-baked low-res sprite with exact real-time scene RGB lighting + distance fog + crest clipping
+  function drawSprite(spr,x,y,w,h,L,fg){
+    if(w<1||h<1||y>=CLIP) return;
+    const sw=spr.width, sh=spr.height;
+    const t=SPR.tmp.g;
+    t.globalCompositeOperation="source-over";
+    t.clearRect(0,0,sw,sh);
+    t.drawImage(spr,0,0);
+    // apply scene RGB lighting (sun/headlight/lamp/night) via multiply
+    const lr=clamp(L[0]*255,14,255)|0, lg=clamp(L[1]*255,14,255)|0, lb=clamp(L[2]*255,18,255)|0;
+    t.globalCompositeOperation="multiply";
+    t.fillStyle="rgb("+lr+","+lg+","+lb+")";
+    t.fillRect(0,0,sw,sh);
+    // restore crisp alpha silhouette
+    t.globalCompositeOperation="destination-in";
+    t.drawImage(spr,0,0);
+    // blend distance fog over the silhouette
+    if(fg>0.03){
+      t.globalCompositeOperation="source-atop";
+      t.fillStyle=rgbs(FOGC,clamp(fg,0,0.96));
+      t.fillRect(0,0,sw,sh);
+    }
+    t.globalCompositeOperation="source-over";
+    // clip to road crest line and blit nearest-neighbor
+    const visH=Math.min(h,CLIP-y);
+    if(visH<=0) return;
+    const srcH=sh*(visH/h);
+    rc.imageSmoothingEnabled=false;
+    rc.drawImage(SPR.tmp.c,0,0,sw,srcH,Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(visH)));
+  }
+
   function drawObj(o,now){
     if(o.t==="car"){ drawCar(o.c,o.s,o.c.x); return; }
     if(o.t==="tunnel"){ drawTunnel(o); return; }
@@ -1970,45 +2140,34 @@ registerProcessor('engine-synth', EngineProc);`;
         if(sx>12){ rc.fillStyle=shade([30,30,30],L,fg); rc.font=Math.max(5,(0.22*sx)|0)+"px Consolas, monospace"; rc.textAlign="center"; rc.textBaseline="middle"; rc.fillText(String(o.km),x,gy-h*0.4); }
         return; }
       case "tree": {
-        ao(1.3*sx);
-        rc.fillStyle=shade([76,52,34],L,fg); R(x-0.18*sx,gy-1.7*sx,0.36*sx,1.7*sx);
-        rc.fillStyle=shade(o.r>0.5?[40,96,50]:[52,108,46],L,fg); blob(x,gy-3.1*sx,1.8*sx);
-        rc.fillStyle=shade([66,128,62],L,fg); blob(x-0.55*sx,gy-3.55*sx,0.85*sx);
-        rc.fillStyle=shade([30,74,40],L,fg); blob(x+0.6*sx,gy-2.6*sx,0.9*sx);
+        const sc=(4.6+o.r*1.6)*sx, w=sc*0.76, h=sc;
+        ao(1.45*sx);
+        drawSprite(SPR.trees[o.r>0.5?0:1],x-w*0.5,gy-h,w,h,L,fg);
         return; }
       case "pine": {
-        const h=(5+o.r*3)*sx, hw=1.5*sx;
-        ao(1.2*sx);
-        rc.fillStyle=shade([62,44,30],L,fg); R(x-0.12*sx,gy-0.9*sx,0.24*sx,0.9*sx);
-        rc.fillStyle=shade([22,70,46],L,fg);
-        for(let i=0;i<h;i++){ const w=Math.max(0.5,hw*(i/h)*(1-0.25*((i/h*4)%1))); R(x-w,gy-0.8*sx-h+i,w*2,1); }
-        rc.fillStyle=shade([40,100,60],L,fg);
-        for(let i=0;i<h;i+=3){ const w=Math.max(0.5,hw*(i/h)*0.5); R(x-w,gy-0.8*sx-h+i,w,1); }
+        const h=(5.8+o.r*3.0)*sx, w=h*0.62;
+        ao(1.25*sx);
+        drawSprite(SPR.pines[o.r>0.5?0:1],x-w*0.5,gy-h,w,h,L,fg);
         return; }
       case "bush": {
-        rc.fillStyle=shade(o.r>0.6?[48,98,44]:[60,110,48],L,fg); blob(x,gy-0.45*sx,0.7*sx+o.r*0.4*sx);
-        rc.fillStyle=shade([78,132,60],L,fg); blob(x-0.25*sx,gy-0.65*sx,0.3*sx);
+        const w=(1.9+o.r*0.9)*sx, h=w*0.74;
+        ao(0.8*sx);
+        drawSprite(SPR.bushes[o.r>0.5?0:1],x-w*0.5,gy-h+0.12*sx,w,h,L,fg);
         return; }
       case "rock": {
+        const w=(2.1+o.r*0.7)*sx, h=w*0.74;
         ao(1.0*sx);
-        rc.fillStyle=shade([110,104,98],L,fg); blob(x,gy-0.6*sx,1.1*sx);
-        rc.fillStyle=shade([140,134,126],L,fg); blob(x-0.3*sx,gy-0.9*sx,0.5*sx);
+        drawSprite(SPR.rocks[0],x-w*0.5,gy-h+0.12*sx,w,h,L,fg);
         return; }
       case "palm": {
-        const h=(6+o.r*3)*sx, lean=(0.8+o.r)*sx;
-        rc.fillStyle=shade([120,96,66],L,fg);
-        for(let i=0;i<h;i++){ const t=i/h; R(x+lean*t*t-0.15*sx,gy-i,Math.max(1,0.3*sx*(1-t*0.4)),1); }
-        const tx=x+lean, ty=gy-h;
-        rc.fillStyle=shade([46,112,52],L,fg);
-        for(let a=0;a<7;a++){ const ang=a/7*Math.PI*2+o.r; for(let k=0;k<2.6*sx;k++){ const fx=tx+Math.cos(ang)*k, fy=ty+Math.sin(ang)*k*0.45+k*k*0.02/Math.max(1,sx*0.1); R(fx,fy,1,1); } }
-        rc.fillStyle=shade([90,70,40],L,fg); blob(tx,ty+0.2*sx,0.3*sx);
+        const h=(6.8+o.r*3.2)*sx, w=h*0.76;
+        ao(0.9*sx);
+        drawSprite(SPR.palms[o.r>0.5?0:1],x-w*0.5,gy-h,w,h,L,fg);
         return; }
-      case "spalm": { // sugar palm (ton tan): tall straight trunk, round spiky crown
-        const h=(9+o.r*4)*sx;
-        rc.fillStyle=shade([70,58,46],L,fg); R(x-0.13*sx,gy-h,Math.max(1,0.26*sx),h);
-        rc.fillStyle=shade([44,96,48],L,fg); blob(x,gy-h,1.5*sx);
-        rc.fillStyle=shade([60,118,56],L,fg);
-        for(let a=0;a<10;a++){ const ang=a/10*Math.PI*2; R(x+Math.cos(ang)*1.9*sx,gy-h+Math.sin(ang)*1.6*sx,1,1); }
+      case "spalm": { // sugar palm (ton tan): tall straight trunk, full fan crown
+        const h=(9.2+o.r*3.8)*sx, w=h*0.5;
+        ao(0.8*sx);
+        drawSprite(SPR.spalms[0],x-w*0.5,gy-h,w,h,L,fg);
         return; }
       case "lamp": {
         const h=8*sx, w=Math.max(1,0.16*sx), arm=2.6*sx*(-o.side);
@@ -2071,11 +2230,17 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   function drawRail(o){
     const s0=Math.max(o.s,CAM.s+NEAR), sg=segAt(Math.floor(o.s/SEG)), L=lightAt(s0,s0-CAM.s,sg,o.x), fg=fogAt(s0-CAM.s);
-    const a=proj(s0,o.x,0.55,P0), b=proj(o.s+SEG,o.x,0.55,P1), c=proj(o.s+SEG,o.x,0.82,P2), d=proj(s0,o.x,0.82,P3);
+    const a=proj(s0,o.x,0.52,P0), b=proj(o.s+SEG,o.x,0.52,P1), c=proj(o.s+SEG,o.x,0.84,P2), d=proj(s0,o.x,0.84,P3);
     if(!a.ok||!b.ok) return;
-    quad(a,b,c,d,shade([186,190,196],L,fg));
-    if(s0===o.s){ rc.fillStyle=shade([110,112,118],L,fg); R(a.x-Math.max(0.5,0.05*a.sc),d.y,Math.max(1,0.1*a.sc),Math.max(1,(a.y-d.y)+0.55*a.sc)); }
-    if(ENV.head && a.d<55){ rc.fillStyle="rgba(255,220,140,"+(0.8*(1-a.d/55)).toFixed(2)+")"; R(a.x,d.y,1,1); }
+    // W-beam steel guardrail: bright upper lip, corrugated mid crease, dark underside
+    quad(a,b,c,d,shade([174,180,188],L,fg));
+    const m0=proj(s0,o.x,0.65,P0), m1=proj(o.s+SEG,o.x,0.65,P1), m2=proj(o.s+SEG,o.x,0.72,P2), m3=proj(s0,o.x,0.72,P3);
+    quad(m0,m1,m2,m3,shade([118,124,132],L,fg));
+    if(s0===o.s){
+      rc.fillStyle=shade([96,100,108],L,fg); R(a.x-Math.max(0.5,0.06*a.sc),d.y,Math.max(1,0.12*a.sc),Math.max(1,(a.y-d.y)+0.52*a.sc));
+      if(a.sc>4){ rc.fillStyle="rgba(0,0,0,"+(0.28*(1-fg)).toFixed(2)+")"; R(a.x-0.14*a.sc,a.y+0.48*a.sc,0.28*a.sc,Math.max(1,0.08*a.sc)); }
+    }
+    if(ENV.head && a.d<60){ rc.fillStyle="rgba(255,220,130,"+(0.88*(1-a.d/60)).toFixed(2)+")"; R(a.x,d.y+1,Math.max(1,0.06*a.sc),Math.max(1,0.06*a.sc)); }
   }
   function drawTunnel(o){
     const s0=Math.max(o.s,CAM.s+NEAR), z=s0-CAM.s, sg=segAt(o.n), fg=fogAt(z)*0.6;
@@ -2110,43 +2275,109 @@ registerProcessor('engine-synth', EngineProc);`;
   function drawBuilding(o){
     const side=o.side, x0=side<0?-(o.x0+o.depth):o.x0, x1=side<0?-o.x0:o.x0+o.depth;
     const z=Math.max(NEAR,o.s-CAM.s), sg=segAt(Math.floor(o.s/SEG)), L=lightAt(CAM.s+z,z,sg).map((v,i)=>ENV.amb[i]+(v-ENV.amb[i])*0.3), fg=fogAt(z);
-    const tone=o.r>0.6?[150,140,128]:o.r>0.3?[120,128,140]:[168,160,150];
-    const Ls=L.map(v=>v*0.78);
+    // 5 PS1/PSP architectural archetypes: 0=glass tower, 1=condo, 2=shophouse, 3=konbini, 4=warehouse
+    const arch=(o.ht>20&&o.r<0.5)?0:(o.ht<13&&o.r>0.72)?3:(o.r>0.55)?2:(o.r>0.28)?1:4;
+    const pals=[[92,112,136],[156,148,136],[172,158,138],[204,206,208],[118,124,132]];
+    const tone=pals[arch], Ls=L.map(v=>v*0.74), Lhi=L.map(v=>v*1.12), Llo=L.map(v=>v*0.52);
     const back=box(o.s,o.s+o.len,x0,x1,0,o.ht,shade(tone,L,fg),shade(tone,Ls,fg),null);
-    // windows on the road-facing side, in perspective
     const night=ENV.night, fx=side<0?x1:x0;
+    // base contact AO strip along road-facing wall
+    const ao0=proj(Math.max(o.s,CAM.s+NEAR),fx,0,P0), ao1=proj(o.s+o.len,fx,0,P1);
+    const ao2=proj(o.s+o.len,fx,0.9,P2), ao3=proj(Math.max(o.s,CAM.s+NEAR),fx,0.9,P3);
+    quad(ao0,ao1,ao2,ao3,"rgba(0,0,0,"+(0.32*(1-fg)).toFixed(2)+")");
+    // roof cornice / parapet trim along road-facing side
+    const rp0=proj(Math.max(o.s,CAM.s+NEAR),fx,o.ht-0.45,P0), rp1=proj(o.s+o.len,fx,o.ht-0.45,P1);
+    const rp2=proj(o.s+o.len,fx,o.ht,P2), rp3=proj(Math.max(o.s,CAM.s+NEAR),fx,o.ht,P3);
+    quad(rp0,rp1,rp2,rp3,shade(tone,Llo,fg));
+
     const floors=Math.floor(o.ht/3.2);
-    for(let f=0;f<floors;f++){
-      const y=1.2+f*3.2;
-      for(let c=0;c<4;c++){
-        const s0=o.s+1+c*o.len/4.2, lit=night>0.25&&hash(o.n*31+f*7+c*3+side)<0.45;
-        if(s0<CAM.s+NEAR) continue;
-        const a=proj(s0,fx,y+1.6,P0), b=proj(s0+o.len/8,fx,y,P1);
-        if(!a.ok||!b.ok) continue;
-        rc.fillStyle=lit?emis(hash(o.n+f+c)<0.5?[255,214,140]:[200,230,255],fg):shade(mixc([40,50,66],ENV.hor,0.3),L,fg);
-        R(Math.min(a.x,b.x),a.y,Math.max(1,Math.abs(b.x-a.x)),Math.max(1,b.y-a.y));
+    const winSky=shade(mixc([34,48,68],ENV.hor,0.42),L,fg);
+    // road-facing side facade detail by archetype
+    if(arch===0){ // glass office tower: horizontal curtain-wall glass bands
+      for(let f=1;f<floors;f++){
+        const y=f*3.2, sA=Math.max(o.s+0.5,CAM.s+NEAR), sB=o.s+o.len-0.5;
+        if(sB<=sA) continue;
+        const a=proj(sA,fx,y+0.5,P0), b=proj(sB,fx,y+0.5,P1), c=proj(sB,fx,y+2.2,P2), d=proj(sA,fx,y+2.2,P3);
+        const lit=night>0.25&&hash(o.n*19+f*7+side)<0.42;
+        quad(a,b,c,d,lit?emis([210,234,255],fg):winSky);
+      }
+    } else if(arch===3){ // konbini convenience store: bright tri-stripe fascia + lit glass storefront
+      const sA=Math.max(o.s+0.4,CAM.s+NEAR), sB=o.s+o.len-0.4;
+      if(sB>sA){
+        const stripes=[[235,64,46],[240,240,236],[32,165,92]];
+        for(let k=0;k<3;k++){
+          const y0=3.4+k*0.42, y1=y0+0.42;
+          quad(proj(sA,fx,y0,P0),proj(sB,fx,y0,P1),proj(sB,fx,y1,P2),proj(sA,fx,y1,P3),emis(stripes[k],fg*0.5));
+        }
+        quad(proj(sA,fx,0.4,P0),proj(sB,fx,0.4,P1),proj(sB,fx,3.1,P2),proj(sA,fx,3.1,P3),emis([255,246,216],fg*0.4));
+      }
+    } else {
+      for(let f=0;f<floors;f++){
+        const y=1.1+f*3.2;
+        // condo recessed balcony shadow band
+        if(arch===1 && f>0){
+          const sA=Math.max(o.s+0.6,CAM.s+NEAR), sB=o.s+o.len-0.6;
+          if(sB>sA) quad(proj(sA,fx,y-0.2,P0),proj(sB,fx,y-0.2,P1),proj(sB,fx,y+0.45,P2),proj(sA,fx,y+0.45,P3),shade(tone,Llo,fg));
+        }
+        for(let c=0;c<4;c++){
+          const s0=o.s+1+c*o.len/4.2, lit=night>0.25&&hash(o.n*31+f*7+c*3+side)<0.45;
+          if(s0<CAM.s+NEAR) continue;
+          const a=proj(s0,fx,y+1.6,P0), b=proj(s0+o.len/7.5,fx,y,P1);
+          if(!a.ok||!b.ok) continue;
+          const wx=Math.min(a.x,b.x), ww=Math.max(1,Math.abs(b.x-a.x)), wh=Math.max(1,b.y-a.y);
+          rc.fillStyle=shade(tone,Llo,fg); R(wx-1,a.y-1,ww+2,wh+2);
+          rc.fillStyle=lit?emis(hash(o.n+f+c)<0.5?[255,214,140]:[200,230,255],fg):winSky;
+          R(wx,a.y,ww,wh);
+        }
+      }
+      // shophouse colourful awning on ground floor
+      if(arch===2){
+        const sA=Math.max(o.s+0.5,CAM.s+NEAR), sB=o.s+o.len-0.5;
+        if(sB>sA){
+          const awCol=hash(o.n*13)<0.33?[186,44,44]:hash(o.n*13)<0.66?[36,112,168]:[44,132,78];
+          quad(proj(sA,fx,2.5,P0),proj(sB,fx,2.5,P1),proj(sB,fx,3.35,P2),proj(sA,fx,3.35,P3),shade(awCol,Lhi,fg));
+        }
       }
     }
     if(!back) return;
-    // front face windows
-    const cols=Math.max(1,Math.floor(back.w/(2.6*back.sc)));
+    // front face cornice + vertical depth edge + windows
+    rc.fillStyle=shade(tone,Llo,fg); R(back.x,back.y,back.w,Math.max(1,0.5*back.sc));
+    rc.fillStyle="rgba(0,0,0,"+(0.3*(1-fg)).toFixed(2)+")"; R(back.x,back.y+back.h-Math.max(1,0.7*back.sc),back.w,Math.max(1,0.7*back.sc));
+    const cols=Math.max(1,Math.floor(back.w/(2.5*back.sc)));
     for(let f=0;f<floors;f++) for(let c=0;c<cols;c++){
-      const lit=night>0.25&&hash(o.n*17+f*5+c+side*3)<0.4;
-      rc.fillStyle=lit?emis([255,206,130],fg):shade(mixc([40,50,66],ENV.hor,0.3),L,fg);
-      R(back.x+(c+0.3)*back.w/cols,back.y+back.h-(f+1)*3.2*back.sc+0.6*back.sc,Math.max(1,back.w/cols*0.45),Math.max(1,1.4*back.sc));
+      const lit=night>0.25&&hash(o.n*17+f*5+c+side*3)<0.42;
+      const wx=back.x+(c+0.25)*back.w/cols, wy=back.y+back.h-(f+1)*3.2*back.sc+0.6*back.sc;
+      const ww=Math.max(1,back.w/cols*(arch===0?0.72:0.48)), wh=Math.max(1,1.45*back.sc);
+      if(back.sc>4){ rc.fillStyle=shade(tone,Llo,fg); R(wx-1,wy-1,ww+2,wh+2); }
+      rc.fillStyle=lit?emis(hash(o.n+f*3+c)<0.5?[255,208,132]:[195,228,255],fg):winSky;
+      R(wx,wy,ww,wh);
     }
-    // ground-floor shop glow
-    if(night>0.25 && o.r>0.4){ rc.fillStyle=emis([255,240,200],fg); R(back.x+1,back.y+back.h-1.6*back.sc,back.w-2,Math.max(1,1*back.sc)); }
+    // ground-floor shop / konbini glow + rooftop aviation beacon on tall glass towers
+    if(arch===3){
+      rc.fillStyle=emis([255,244,212],fg*0.4); R(back.x+1,back.y+back.h-2.5*back.sc,back.w-2,Math.max(1,2.0*back.sc));
+    } else if(night>0.22 && o.r>0.38){
+      rc.fillStyle=emis([255,232,184],fg); R(back.x+1,back.y+back.h-1.8*back.sc,back.w-2,Math.max(1,1.2*back.sc));
+    }
+    if(arch===0 && o.ht>22 && night>0.3 && (((performance.now()/700)|0)&1)){
+      halo(back.x+back.w*0.5,back.y,Math.max(2,1.1*back.sc),[255,40,40],0.7*(1-fg));
+    }
   }
   function drawGantry(o){
     const z=o.s-CAM.s, sg=segAt(Math.floor(o.s/SEG)), L=lightAt(o.s,z,sg), fg=fogAt(z);
     const a=proj(o.s,-5.6,0,P0), b=proj(o.s,5.6,6.4,P1); if(!a.ok) return;
-    rc.fillStyle=shade([150,154,160],L,fg); R(a.x,b.y,Math.max(1,0.25*a.sc),a.y-b.y); R(b.x,b.y,Math.max(1,0.25*a.sc),a.y-b.y); R(a.x,b.y,b.x-a.x,Math.max(1,0.3*a.sc));
-    const p=proj(o.s,-3.2,6.3,P2), q=proj(o.s,3.2,4.4,P3);
-    rc.fillStyle=shade([20,110,60],ENV.head?[Math.max(L[0],0.8),Math.max(L[1],0.8),Math.max(L[2],0.8)]:L,fg); R(p.x,p.y,q.x-p.x,q.y-p.y);
-    rc.fillStyle=shade([235,235,235],ENV.head?[1,1,1]:L,fg);
-    if(a.sc>6) for(let i=0;i<2;i++) R(p.x+0.4*a.sc,p.y+(0.4+i*0.75)*a.sc,(q.x-p.x)*(0.5+0.3*hash(o.r+i)),Math.max(1,0.3*a.sc));
-    R(q.x-1.2*a.sc,p.y+0.4*a.sc,Math.max(1,0.6*a.sc),Math.max(1,0.6*a.sc));
+    rc.fillStyle=shade([142,148,156],L,fg); R(a.x,b.y,Math.max(1,0.28*a.sc),a.y-b.y); R(b.x,b.y,Math.max(1,0.28*a.sc),a.y-b.y);
+    R(a.x,b.y,b.x-a.x,Math.max(1,0.26*a.sc)); R(a.x,b.y+0.6*a.sc,b.x-a.x,Math.max(1,0.16*a.sc));
+    const p=proj(o.s,-3.3,6.3,P2), q=proj(o.s,3.3,4.35,P3);
+    const Lh=ENV.head?[Math.max(L[0],0.85),Math.max(L[1],0.85),Math.max(L[2],0.85)]:L;
+    rc.fillStyle=shade([18,108,58],Lh,fg); R(p.x,p.y,q.x-p.x,q.y-p.y);
+    rc.fillStyle=shade([236,238,240],Lh,fg); R(p.x,p.y,q.x-p.x,1); R(p.x,q.y-1,q.x-p.x,1);
+    if(a.sc>6){
+      for(let i=0;i<2;i++) R(p.x+0.4*a.sc,p.y+(0.4+i*0.72)*a.sc,(q.x-p.x)*(0.45+0.25*hash(o.r+i)),Math.max(1,0.26*a.sc));
+      // live amber LED temperature readout on right panel
+      const lw=1.6*a.sc, lx=q.x-lw-0.3*a.sc, ly=p.y+0.35*a.sc, lh=1.1*a.sc;
+      rc.fillStyle="#101216"; R(lx,ly,lw,lh);
+      if(a.sc>11){ rc.fillStyle=emis([255,180,50],fg*0.5); rc.font=Math.max(6,(0.52*a.sc)|0)+"px Consolas, monospace"; rc.textAlign="center"; rc.textBaseline="middle"; rc.fillText(Math.round(outsideTemp())+"°C",lx+lw*0.5,ly+lh*0.52); }
+    }
   }
 
   // ---------- rain overlay
@@ -2375,6 +2606,15 @@ registerProcessor('engine-synth', EngineProc);`;
     if(!ui.paused) speedBlur(kmh,dt);
     drawRain(dt);
     if(road.flash>0){ outRc.fillStyle="rgba(220,230,255,"+(road.flash*0.35).toFixed(2)+")"; outRc.fillRect(0,0,RW,RH); }
+    if(road.backfire>0.02){
+      const bf=road.backfire;
+      const g=outRc.createRadialGradient(CX,RH+12,24,CX,RH+12,RW*0.55);
+      g.addColorStop(0,"rgba(255,145,45,"+(bf*0.34).toFixed(2)+")");
+      g.addColorStop(0.55,"rgba(255,80,20,"+(bf*0.14).toFixed(2)+")");
+      g.addColorStop(1,"rgba(255,60,10,0)");
+      outRc.fillStyle=g; outRc.fillRect(0,0,RW,RH);
+      road.backfire*=Math.exp(-dt*18);
+    }
     road.csg=csg;
   }
 
@@ -2396,15 +2636,18 @@ registerProcessor('engine-synth', EngineProc);`;
     [[-0.86,0,0.14,0.14],[-0.67,0,0.14,0.14],[0.53,0,0.14,0.14],[0.72,0,0.14,0.14]]   // round quads
   ];
   function spawnCar(){
-    const lane=Math.random()<0.6?0:1, pos=road.pos+200+Math.random()*70;
+    const oncoming=Math.random()<0.24 && !road.cars.some(c=>c.lane===1&&!c.oncoming&&c.pos-road.pos>30);
+    const lane=oncoming?1:(Math.random()<0.65?0:1), pos=road.pos+(oncoming?245:200)+Math.random()*70;
     for(const c of road.cars){
       const gap=Math.abs(c.pos-pos);
-      if(c.lane===lane&&gap<28) return;
+      if(c.lane===lane&&gap<(oncoming?60:28)) return;
       if(c.lane!==lane&&gap<18) return;      // always leave a way through
     }
-    const cruise=(lane===0?44+Math.random()*30:68+Math.random()*30)/3.6;
+    const cruise=(oncoming?52+Math.random()*28:(lane===0?44+Math.random()*30:68+Math.random()*30))/3.6;
     const type=CAR_TYPES[(Math.random()*CAR_TYPES.length)|0];
-    road.cars.push({ pos, lane, x:lane?1.8:-1.8, v:cruise, cruise, type, paint:PAINTS[(Math.random()*PAINTS.length)|0],
+    road.cars.push({ pos, lane, x:lane?1.8:-1.8, v:oncoming?-cruise:cruise, cruise, oncoming,
+      hid:Math.random()<0.38, spoiler:(type==="sedan"||type==="hatch")&&Math.random()<0.38, whooshed:false,
+      type, paint:PAINTS[(Math.random()*PAINTS.length)|0],
       style:type==="van"?0:(Math.random()*LIGHTS.length)|0, brakeT:0, braking:false });
   }
   function updateTraffic(dt){
@@ -2413,16 +2656,27 @@ registerProcessor('engine-synth', EngineProc);`;
     if(S.ignition) ui.runKm+=Math.abs(S.v)*dt/1000;
     const cars=road.cars;
     for(const c of cars){
-      let target=c.cruise;
-      c.brakeT-=dt; if(c.brakeT>0) target=c.cruise*0.55;
-      else if(Math.random()<dt*0.006) c.brakeT=0.8+Math.random()*1.4;
-      let lead=null;
-      for(const o of cars) if(o!==c&&o.lane===c.lane&&o.pos>c.pos&&(!lead||o.pos<lead.pos)) lead=o;
-      if(lead&&lead.pos-c.pos<35) target=Math.min(target,lead.v*(lead.pos-c.pos<16?0.8:1));
-      c.braking=target<c.v-0.4;
-      c.v+=clamp(target-c.v,-7*dt,2.2*dt);
-      c.pos+=c.v*dt;
-      if(c.tx!=null){ if(c.yieldT>0) c.yieldT-=dt; else { c.x+=clamp(c.tx-c.x,-1.3*dt,1.3*dt); if(Math.abs(c.tx-c.x)<0.02){ c.x=c.tx; c.lane=c.tlane; c.tx=null; } } }
+      if(c.oncoming){
+        c.pos+=c.v*dt;
+        c.braking=false;
+      } else {
+        let target=c.cruise;
+        c.brakeT-=dt; if(c.brakeT>0) target=c.cruise*0.55;
+        else if(Math.random()<dt*0.006) c.brakeT=0.8+Math.random()*1.4;
+        let lead=null;
+        for(const o of cars) if(o!==c&&!o.oncoming&&o.lane===c.lane&&o.pos>c.pos&&(!lead||o.pos<lead.pos)) lead=o;
+        if(lead&&lead.pos-c.pos<35) target=Math.min(target,lead.v*(lead.pos-c.pos<16?0.8:1));
+        c.braking=target<c.v-0.4;
+        c.v+=clamp(target-c.v,-7*dt,2.2*dt);
+        c.pos+=c.v*dt;
+        if(c.tx!=null){ if(c.yieldT>0) c.yieldT-=dt; else { c.x+=clamp(c.tx-c.x,-1.3*dt,1.3*dt); if(Math.abs(c.tx-c.x)<0.02){ c.x=c.tx; c.lane=c.tlane; c.tx=null; } } }
+      }
+      // Phase 4: Doppler pass-by whoosh (oncoming) & overtake wind whoosh (fast pass)
+      const dz=c.pos-road.pos, relV=S.v-c.v;
+      if(!c.whooshed && dz<3.2 && dz>-5.5 && relV>(c.oncoming?10:14)){
+        c.whooshed=true;
+        if(typeof whooshSfx==="function") whooshSfx(relV,!!c.oncoming);
+      }
     }
     road.cars=cars.filter(c=>c.pos-road.pos<360&&c.pos-road.pos>-95);
     const kmh=S.v*3.6, want=ui.runKm<0.5?1:Math.min(3,1+Math.floor(ui.runKm/2));
@@ -2431,7 +2685,7 @@ registerProcessor('engine-synth', EngineProc);`;
     // collision: our front bumper is ~2.2 m ahead of the camera
     for(const c of road.cars){
       const dz=c.pos-road.pos;
-      if(dz<2.3&&dz>-1.2&&Math.abs(c.x-road.camX)<1.7&&S.v>c.v-0.5&&S.v>1){ crash(); break; }
+      if(dz<2.3&&dz>-1.2&&Math.abs(c.x-road.camX)<1.7&&S.v>c.v-0.5&&(S.v>1||c.oncoming)){ crash(); break; }
     }
   }
   const failEl=$("fail");
@@ -2475,63 +2729,164 @@ registerProcessor('engine-synth', EngineProc);`;
     const D=CARDIM[c.type], hw=D.w/2, z=Math.max(NEAR,s-CAM.s), front=s>=CAM.s+NEAR;
     if(s+D.len<CAM.s+NEAR) return;
     const sg=segAt(Math.floor((CAM.s+z)/SEG)), L=lightAt(CAM.s+z,z,sg,x).slice(), fg=fogAt(z);
-    const roll=0, lift=0;
-    const Ls=L.map(v=>v*0.68), Lt=L.map(v=>v*1.08);
+    const Ls=L.map(v=>v*0.66), Lt=L.map(v=>v*1.12), Ld=L.map(v=>v*0.48);
     const paint=c.paint, back=shade(paint,L,fg), side=shade(paint,Ls,fg);
-    const deck=c.type==="pickup"?shade([40,40,44],Ls,fg):rgbs(mixc(shadeA(paint,Lt,fg),ENV.hor,0.2*(1-fg)));
-    const glassA=mixc(shadeA([16,20,28],L,fg),ENV.hor,0.25*(1-fg)), glass=rgbs(glassA), glassS=rgbs(glassA.map(v=>v*0.8));
-    // contact shadow
-    const sh0=Math.max(s-0.2,CAM.s+NEAR);
-    const a=proj(sh0,x-hw*1.06,0,SH[0]), b=proj(sh0,x+hw*1.06,0,SH[1]), cc=proj(s+D.len,x+hw*1.06,0,SH[2]), d=proj(s+D.len,x-hw*1.06,0,SH[3]);
-    quad(a,b,cc,d,"rgba(0,0,0,"+(0.45*(1-fg)).toFixed(2)+")");
-    // wheels (rear faces, peeking under the bumper) + side wheels when the side shows
-    const tyre=shade([14,14,16],L,fg), rim=shade([150,150,156],L,fg);
+    const paintHi=rgbs(mixc(shadeA(paint,Lt,fg),ENV.hor,0.28*(1-fg)));
+    const paintLo=shade(paint,Ld,fg);
+    const deck=c.type==="pickup"?shade([34,36,40],Ls,fg):paintHi;
+    const glassA=mixc(shadeA([14,20,30],L,fg),ENV.hor,0.3*(1-fg)), glass=rgbs(glassA), glassS=rgbs(glassA.map(v=>v*0.78));
+    // two-layer contact underbody shadow (soft outer + deep inner AO)
+    const sh0=Math.max(s-0.25,CAM.s+NEAR);
+    const a=proj(sh0,x-hw*1.12,0,SH[0]), b=proj(sh0,x+hw*1.12,0,SH[1]), cc=proj(s+D.len+0.1,x+hw*1.12,0,SH[2]), d=proj(s+D.len+0.1,x-hw*1.12,0,SH[3]);
+    quad(a,b,cc,d,"rgba(0,0,0,"+(0.34*(1-fg)).toFixed(2)+")");
+    const a2=proj(Math.max(s,CAM.s+NEAR),x-hw*0.98,0,SH[0]), b2=proj(Math.max(s,CAM.s+NEAR),x+hw*0.98,0,SH[1]), c2=proj(s+D.len,x+hw*0.98,0,SH[2]), d2=proj(s+D.len,x-hw*0.98,0,SH[3]);
+    quad(a2,b2,c2,d2,"rgba(0,0,0,"+(0.42*(1-fg)).toFixed(2)+")");
+    // wheels (rear/front tyres peeking under bumper + side alloys when side shows)
+    const tyre=shade([14,15,18],L,fg), tyreHi=shade([42,44,48],L,fg), rim=shade([168,172,180],L,fg);
     if(front) for(const sd of [-1,1]){
-      const p=proj(s+0.55,x+sd*(hw-0.2),0,P0), q=proj(s+0.55,x+sd*(hw-0.02),0.62,P1);
-      if(p.ok){ rc.fillStyle=tyre; R(Math.min(p.x,q.x),q.y,Math.abs(q.x-p.x)+1,p.y-q.y); }
+      const p=proj(s+0.48,x+sd*(hw-0.24),0,P0), q=proj(s+0.48,x+sd*(hw-0.01),0.6,P1);
+      if(p.ok){ const wx=Math.min(p.x,q.x), ww=Math.abs(q.x-p.x)+1, wh=p.y-q.y;
+        rc.fillStyle=tyre; R(wx,q.y,ww,wh);
+        if(ww>3){ rc.fillStyle=tyreHi; R(wx+1,q.y+wh*0.2,1,wh*0.6); } }
     }
     const showL=CAM.lat<x-hw, showR=CAM.lat>x+hw;
-    // lower body: sides + deck first, back face last so it sits in front of the glasshouse
-    box(s,s+D.len,x-hw,x+hw,D.y0+lift,D.y1+lift,null,side,deck);
-    if(showL||showR){ const sx=showL?x-hw:x+hw;
+    // lower body sides + hood/roof deck
+    box(s,s+D.len,x-hw,x+hw,D.y0,D.y1,null,side,deck);
+    if(showL||showR){
+      const sx=showL?x-hw:x+hw;
+      // side body beltline crease highlight
+      const bl0=proj(Math.max(s,CAM.s+NEAR),sx,D.y1-0.08,P0), bl1=proj(s+D.len,sx,D.y1-0.08,P1);
+      if(bl0.ok&&bl1.ok){ rc.fillStyle=paintHi; R(Math.min(bl0.x,bl1.x),Math.min(bl0.y,bl1.y),Math.abs(bl1.x-bl0.x),1); }
       for(const ws of [0.85,D.len-0.85]){ if(s+ws<CAM.s+NEAR) continue; const p=proj(s+ws,sx,0.32,P0); if(!p.ok) continue;
-        rc.fillStyle=tyre; blob(p.x,p.y,Math.max(1,0.3*p.sc)); rc.fillStyle=rim; blob(p.x,p.y,Math.max(0.5,0.15*p.sc)); } }
-    // glasshouse
+        rc.fillStyle=tyre; blob(p.x,p.y,Math.max(1.2,0.31*p.sc));
+        rc.fillStyle=rim; blob(p.x,p.y,Math.max(0.6,0.17*p.sc));
+        rc.fillStyle=tyre; blob(p.x,p.y,Math.max(0.4,0.06*p.sc)); }
+    }
+    // tapered trapezoid greenhouse (GT2/PSP slanted C/A-pillars + reflective glass + side mirrors)
     let win=null;
     if(D.cy>0){
-      const cw=hw*D.cw;
-      win=box(s+D.c0,s+D.c1,x-cw+roll,x+cw+roll,D.y1+lift,D.cy+lift,null,glassS,deck);
-      const wb=proj(s+D.c0,x-cw+roll,D.y1+lift,P0), wt=proj(s+D.c0,x+cw+roll,D.cy+lift,P1);
-      if(wb.ok && s+D.c0>=CAM.s+NEAR){ const pw=Math.max(1,0.12*wb.sc);
-        rc.fillStyle=back; R(wb.x,wt.y,wt.x-wb.x,wb.y-wt.y);
-        rc.fillStyle=glass; R(wb.x+pw,wt.y+Math.max(1,0.06*wb.sc),wt.x-wb.x-pw*2,(wb.y-wt.y)-Math.max(1,0.1*wb.sc));
-        rc.fillStyle=rgbs(mixc(glassA,[255,255,255],0.2)); R(wb.x+pw,wt.y+Math.max(1,0.06*wb.sc),(wt.x-wb.x-pw*2)*0.35,1);
-        win={x:wb.x,y:wt.y,w:wt.x-wb.x,h:wb.y-wt.y,sc:wb.sc}; }
+      const cw=hw*D.cw, c0=c.oncoming?(D.len-D.c1):D.c0, c1=c.oncoming?(D.len-D.c0):D.c1;
+      box(s+c0,s+c1,x-cw*0.92,x+cw*0.92,D.y1,D.cy,null,glassS,deck);
+      // wing mirrors sticking out at door level
+      const ms=s+(c.oncoming?c0+0.2:c1-0.35);
+      if(ms>=CAM.s+NEAR){
+        for(const sd of [-1,1]){
+          const mp=proj(ms,x+sd*(hw+0.11),D.y1+0.07,P0);
+          if(mp.ok && mp.sc>4){ rc.fillStyle=back; R(mp.x-0.08*mp.sc,mp.y-0.06*mp.sc,Math.max(1.5,0.16*mp.sc),Math.max(1,0.1*mp.sc)); }
+        }
+      }
+      if(s+c0>=CAM.s+NEAR){
+        const bL=proj(s+c0,x-hw*0.94,D.y1,P0), bR=proj(s+c0,x+hw*0.94,D.y1,P1);
+        const tL=proj(s+c0+0.18,x-cw*0.88,D.cy,P2), tR=proj(s+c0+0.18,x+cw*0.88,D.cy,P3);
+        if(bL.ok&&bR.ok&&tL.ok&&tR.ok){
+          // painted pillar shell trapezoid
+          quad(bL,bR,tR,tL,back);
+          // inset glass trapezoid
+          const pw=Math.max(1,0.11*bL.sc), ph=Math.max(1,0.05*bL.sc);
+          const gBL={ok:true,x:bL.x+pw,y:bL.y-ph}, gBR={ok:true,x:bR.x-pw,y:bR.y-ph};
+          const gTL={ok:true,x:tL.x+pw*0.9,y:tL.y+ph}, gTR={ok:true,x:tR.x-pw*0.9,y:tR.y+ph};
+          const gg=rc.createLinearGradient(0,gTL.y,0,gBL.y);
+          gg.addColorStop(0,rgbs(mixc(glassA,ENV.hor,0.38)));
+          gg.addColorStop(0.45,glass);
+          gg.addColorStop(1,rgbs(glassA.map(v=>v*0.62)));
+          quad(gBL,gBR,gTR,gTL,gg);
+          // diagonal sky reflection glint across glass
+          const gx0=gTL.x+(gTR.x-gTL.x)*0.12, gx1=gTL.x+(gTR.x-gTL.x)*0.34;
+          quad({ok:true,x:gx0,y:gBL.y},{ok:true,x:gx0+(gx1-gx0)*0.45,y:gBL.y},{ok:true,x:gx1,y:gTL.y},{ok:true,x:gx0+(gx1-gx0)*0.35,y:gTL.y},"rgba(220,238,255,"+(0.16*(1-fg)).toFixed(2)+")");
+          // roof highlight line
+          rc.fillStyle=paintHi; R(tL.x,tL.y,tR.x-tL.x,1);
+          win={x:tL.x,y:tL.y,w:tR.x-tL.x,h:bL.y-tL.y,sc:bL.sc};
+        }
+      }
     }
-    // rear face (only once it is in front of the camera)
     if(!front) return;
-    const p0=proj(s,x-hw,D.y0+lift,P0), p1=proj(s,x+hw,D.y1+lift,P1);
-    if(!p0.ok) return;
+    const p0=proj(s,x-hw,D.y0,P0), p1=proj(s,x+hw,D.y1,P1);
+    if(!p0.ok||!p1.ok) return;
     const sc=p0.sc, bx=p0.x, by=p1.y, bw=p1.x-p0.x, bh=p0.y-p1.y;
-    rc.fillStyle=back; R(bx,by,bw,bh);
-    if(D.cy===0){ rc.fillStyle=glass; R(bx+0.15*sc,proj(s,x,1.85+lift,P2).y,bw-0.3*sc,0.6*sc); }
-    rc.fillStyle=shade([26,26,30],L,fg); R(bx,p0.y-0.22*sc,bw,0.22*sc);                       // bumper
-    rc.fillStyle=rgbs(mixc(shadeA(paint,Lt,fg),[255,255,255],0.18)); R(bx,by,bw,1);         // highlight edge
-    // plate (white Thai-style plate with a plate lamp at night)
-    const pl=proj(s,x-0.26,0.56+lift,P2);
-    if(sc>4){ rc.fillStyle=ENV.head||ENV.night>0.3?emis([226,226,214],fg):shade([230,230,222],L,fg); R(pl.x,pl.y,0.52*sc,0.13*sc);
-      if(sc>14){ rc.fillStyle=shade([30,30,36],ONE,fg); R(pl.x+0.06*sc,pl.y+0.04*sc,0.4*sc,Math.max(1,0.04*sc)); } }
-    // lights
-    const lineY=proj(s,x,D.ly+lift,P3).y, braking=c.braking;
+    // metallic vertical body shading gradient (GT2/GT-PSP horizon reflection band)
+    const bg=rc.createLinearGradient(0,by,0,p0.y);
+    bg.addColorStop(0,paintHi);
+    bg.addColorStop(0.18,back);
+    bg.addColorStop(0.46,rgbs(mixc(shadeA(paint,Lt,fg),[255,255,255],0.12*(1-fg))));
+    bg.addColorStop(0.72,back);
+    bg.addColorStop(1,paintLo);
+    rc.fillStyle=bg; R(bx,by,bw,bh);
+    if(D.cy===0){
+      const vy=proj(s,x,1.85,P2).y;
+      rc.fillStyle=glass; R(bx+0.14*sc,vy,bw-0.28*sc,0.58*sc);
+      rc.fillStyle="rgba(220,238,255,"+(0.15*(1-fg)).toFixed(2)+")"; R(bx+0.2*sc,vy+1,(bw-0.4*sc)*0.32,Math.max(1,0.12*sc));
+    }
+    // lower bumper + dark diffuser valence
+    const bmpH=Math.max(1,0.22*sc);
+    rc.fillStyle=shade([30,32,38],L,fg); R(bx,p0.y-bmpH,bw,bmpH);
+    rc.fillStyle=shade([14,15,18],L,fg); R(bx+bw*0.14,p0.y-bmpH*0.52,bw*0.72,bmpH*0.52);
+    // crisp top deck bevel highlight
+    rc.fillStyle=rgbs(mixc(shadeA(paint,Lt,fg),[255,255,255],0.24*(1-fg))); R(bx,by,bw,1);
+
+    if(c.oncoming){
+      // ---- FRONT-FACING ONCOMING CAR: grille, air dam, dual headlights + halos + wet road reflections
+      if(sc>3){
+        // front grille + chrome trim bar
+        const gy=by+bh*0.24, gh=Math.max(1,bh*0.22), gw=bw*0.44, gx=bx+(bw-gw)*0.5;
+        rc.fillStyle=shade([16,18,22],L,fg); R(gx,gy,gw,gh);
+        rc.fillStyle=shade([150,156,166],L,fg); R(gx+1,gy+gh*0.45,gw-2,Math.max(1,0.03*sc));
+        // front plate
+        const pl=proj(s,x-0.24,0.48,P2);
+        if(sc>5){ rc.fillStyle=shade([228,228,220],L,fg); R(pl.x,pl.y,0.48*sc,0.12*sc); }
+      }
+      const hy=by+bh*0.2, hwL=Math.max(1.5,0.24*sc), hhL=Math.max(1.2,0.13*sc), lf=fg*0.22;
+      const hCol=c.hid?[225,240,255]:[255,236,190];
+      const hHalo=c.hid?[180,215,255]:[255,220,150];
+      for(const sd of [-1,1]){
+        const hx=sd<0?bx+bw*0.06:bx+bw*0.94-hwL;
+        rc.fillStyle=emis(hCol,lf); R(hx,hy,hwL,hhL);
+        halo(hx+hwL*0.5,hy+hhL*0.5,Math.max(3,1.25*sc),hHalo,(0.55+0.4*ENV.night)*(1-lf));
+        if(road.wet>0.18){ rc.fillStyle=rgbs(hHalo,0.28*road.wet*(1-lf)); R(hx,p0.y+0.04*sc,hwL,Math.max(2,1.1*sc)); }
+      }
+      return;
+    }
+
+    // ---- REAR-FACING SAME-DIRECTION CAR: spoiler, trunk seam, exhaust, plate, tail-lights & yield signal
+    if(c.spoiler && sc>4 && D.cy>0){
+      const spY=by-Math.max(1,0.09*sc);
+      rc.fillStyle=paintLo; R(bx+bw*0.14,spY,Math.max(1,0.05*sc),by-spY); R(bx+bw*0.86-Math.max(1,0.05*sc),spY,Math.max(1,0.05*sc),by-spY);
+      rc.fillStyle=paintHi; R(bx+bw*0.06,spY,bw*0.88,Math.max(1,0.045*sc));
+    }
+    // trunk lid panel seam + chrome exhaust tip
+    if(sc>7){
+      rc.fillStyle="rgba(0,0,0,.32)"; R(bx+bw*0.14,by+bh*0.56,bw*0.72,1);
+      rc.fillStyle=shade([185,190,198],L,fg);
+      R(bx+bw*0.74,p0.y-bmpH*0.42,Math.max(1.5,0.11*sc),Math.max(1,0.07*sc));
+      if(c.spoiler) R(bx+bw*0.2,p0.y-bmpH*0.42,Math.max(1.5,0.11*sc),Math.max(1,0.07*sc));
+    }
+    // recessed Thai licence plate + night plate lamp
+    const pl=proj(s,x-0.26,0.56,P2);
+    if(sc>4){
+      rc.fillStyle="rgba(0,0,0,.38)"; R(pl.x-1,pl.y-1,0.52*sc+2,0.13*sc+2);
+      rc.fillStyle=ENV.head||ENV.night>0.3?emis([230,230,216],fg):shade([232,232,224],L,fg); R(pl.x,pl.y,0.52*sc,0.13*sc);
+      if(sc>12){ rc.fillStyle=shade([28,30,36],ONE,fg); R(pl.x+0.06*sc,pl.y+0.04*sc,0.4*sc,Math.max(1,0.04*sc)); }
+    }
+    // multi-element tail lights + reverse accent + blinking amber yield turn signal
+    const lineY=proj(s,x,D.ly,P3).y, braking=c.braking;
     const lightsOn=ENV.night>0.2||road.rain>0.3||road.tunnel>0.5;
-    const lf=fg*0.3, k=D.w/1.8;
+    const lf=fg*0.28, k=D.w/1.8;
     for(const Lr of LIGHTS[c.style]){
       const lx=x+Lr[0]*k, lw=Lr[2]*k, q=proj(s,lx,0,P2);
       const X=q.x, Y=lineY+Lr[1]*sc, W=lw*sc, H=Lr[3]*sc;
-      const on=braking?1:lightsOn?0.55:0.15;
-      rc.fillStyle=braking?emis([255,70,60],lf):on>0.3?emis([215,26,26],lf):shade([150,24,28],L,fg); R(X,Y,W,H);
-      if(on>0.3){ halo(X+W/2,Y+H/2,Math.max(2,(braking?0.9:0.55)*sc),[255,40,30],(braking?0.75:0.4)*(1-lf)*(0.4+0.6*ENV.night));
-        if(road.wet>0.2){ rc.fillStyle="rgba(255,40,30,"+(0.22*road.wet*(1-lf)).toFixed(2)+")"; R(X,p0.y+0.05*sc,Math.max(1,W),Math.max(2,(0.25+0.6*on)*sc)); } }
+      const on=braking?1:lightsOn?0.58:0.16;
+      // dark smoked housing bezel
+      if(sc>6){ rc.fillStyle=shade([22,10,12],L,fg); R(X-1,Y-1,W+2,H+2); }
+      rc.fillStyle=braking?emis([255,64,52],lf):on>0.3?emis([220,26,26],lf):shade([150,24,28],L,fg); R(X,Y,W,H);
+      if(braking && W>3){ rc.fillStyle=emis([255,190,170],lf); R(X+W*0.2,Y+H*0.25,W*0.6,Math.max(1,H*0.4)); }
+      if(on>0.3){ halo(X+W/2,Y+H/2,Math.max(2,(braking?0.95:0.55)*sc),[255,40,30],(braking?0.78:0.42)*(1-lf)*(0.42+0.58*ENV.night));
+        if(road.wet>0.2){ rc.fillStyle="rgba(255,40,30,"+(0.24*road.wet*(1-lf)).toFixed(2)+")"; R(X,p0.y+0.05*sc,Math.max(1,W),Math.max(2,(0.25+0.6*on)*sc)); } }
+    }
+    // blinking amber turn signal when yielding to horn or high beams
+    if(c.tx!=null && ui.blink){
+      const sideSig=c.tx>c.x?1:-1;
+      const sx2=sideSig<0?bx+bw*0.05:bx+bw*0.85, sw2=Math.max(1.5,0.14*sc);
+      rc.fillStyle=emis([255,180,30],lf); R(sx2,lineY+0.02*sc,sw2,Math.max(1.2,0.09*sc));
+      halo(sx2+sw2*0.5,lineY+0.06*sc,Math.max(2,0.5*sc),[255,165,20],0.65*(1-lf));
     }
     if(braking && win){ rc.fillStyle=emis([255,80,70],lf); R(win.x+win.w*0.32,win.y+1,win.w*0.36,Math.max(1,0.05*win.sc)); }
   }
@@ -3554,11 +3909,30 @@ registerProcessor('engine-synth', EngineProc);`;
   const sfx={ noise:null, horn:null, fan:null };
   function sfxNoise(ac){ if(sfx.noise) return sfx.noise; const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; return sfx.noise=b; }
   function sfxOut(){ return audio.ctx&&audio.on&&audio.ctx.state==="running"?audio.ctx:null; }
-  function swish(len=0.32,amt=0.08){ const ac=sfxOut(); if(!ac) return; const t=ac.currentTime;
+  function swish(len=0.32,amt=0.08,dry=false){ const ac=sfxOut(); if(!ac) return; const t=ac.currentTime;
     const s=ac.createBufferSource(); s.buffer=sfxNoise(ac); const f=ac.createBiquadFilter(); f.type="bandpass"; f.Q.value=0.7;
     f.frequency.setValueAtTime(900,t); f.frequency.linearRampToValueAtTime(1700,t+len*0.5); f.frequency.linearRampToValueAtTime(800,t+len);
     const g=ac.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(amt*ui.volume,t+len*0.2); g.gain.linearRampToValueAtTime(0,t+len);
-    s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t,Math.random()*0.5); s.stop(t+len+0.05); }
+    s.connect(f); f.connect(g); g.connect(ac.destination); s.start(t,Math.random()*0.5); s.stop(t+len+0.05);
+    if(dry){ // Phase 3: rubber-on-dry-glass squeak
+      const o=ac.createOscillator(), og=ac.createGain();
+      o.type="triangle"; o.frequency.setValueAtTime(1120,t+len*0.18); o.frequency.linearRampToValueAtTime(1480,t+len*0.42); o.frequency.linearRampToValueAtTime(1020,t+len*0.62);
+      og.gain.setValueAtTime(0,t+len*0.16); og.gain.linearRampToValueAtTime(0.018*ui.volume,t+len*0.32); og.gain.exponentialRampToValueAtTime(0.0001,t+len*0.65);
+      o.connect(og); og.connect(ac.destination); o.start(t+len*0.16); o.stop(t+len*0.68);
+    }
+  }
+  function whooshSfx(relV,oncoming){ const ac=sfxOut(); if(!ac) return; const t=ac.currentTime;
+    const dur=oncoming?0.42:0.32, amt=clamp(relV/(oncoming?42:48),0.2,1)*(oncoming?0.16:0.085);
+    const s=ac.createBufferSource(); s.buffer=sfxNoise(ac);
+    const f=ac.createBiquadFilter(); f.type="bandpass"; f.Q.value=oncoming?1.2:0.75;
+    f.frequency.setValueAtTime(oncoming?1350:720,t);
+    f.frequency.exponentialRampToValueAtTime(oncoming?220:260,t+dur);
+    const g=ac.createGain(); g.gain.setValueAtTime(0.0001,t);
+    g.gain.linearRampToValueAtTime(amt*ui.volume,t+dur*0.32);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(ac.destination);
+    s.start(t,Math.random()*0.5); s.stop(t+dur+0.05);
+  }
   function click4(amt=0.06){ const ac=sfxOut(); if(!ac) return; const t=ac.currentTime;
     const o=ac.createOscillator(); o.type="square"; o.frequency.setValueAtTime(1900,t); o.frequency.exponentialRampToValueAtTime(700,t+0.03);
     const g=ac.createGain(); g.gain.setValueAtTime(amt*ui.volume,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.05);
@@ -3727,7 +4101,7 @@ registerProcessor('engine-synth', EngineProc);`;
     cab.drops=cab.drops.filter(d=>d.y>-4&&d.y<262&&d.x>-4&&d.x<CW+4);
     const per=[0,4.5,1.6,0.95][v4.wipers], swp=[0,0.9,1.0,0.62][v4.wipers];
     if(v4.wipers && S.ignition){
-      if(cab.wipDir===0){ cab.wipT-=dt; if(cab.wipT<=0){ cab.wipDir=1; swish(swp*0.8,0.05+0.06*rainA); } }
+      if(cab.wipDir===0){ cab.wipT-=dt; if(cab.wipT<=0){ cab.wipDir=1; swish(swp*0.8,0.05+0.06*rainA,rainA<0.08); } }
     }
     if(cab.wipDir!==0){
       const sp=(178-80)/(swp||0.9)*2*dt;
@@ -4165,8 +4539,14 @@ registerProcessor('engine-synth', EngineProc);`;
 
   // ---- controls: hit areas on the cockpit canvas
   function toggleHazard(){ ui.hazard=!ui.hazard; click4(); if(ui.hazard) react("scared",1.2,"hazard",1); }
-  function cycleLights(){ v4.lights=(v4.lights+1)%4; ui.lights=v4.lights; save4(); click4(); if(v4.lights===3) react("excited",1.0,"high",0); }
-  function cycleWipers(){ v4.wipers=(v4.wipers+1)%4; save4(); click4(); if(v4.wipers){ cab.wipDir=1; swish(0.7,0.05); if(road.rain>0.3) react("joy",1.0,"wipe",0); } }
+  function yieldAhead(){
+    let best=null; for(const c of road.cars){ const dz=c.pos-road.pos; if(!c.oncoming&&dz>3&&dz<72&&c.lane===road.lane&&c.tx==null&&(!best||dz<best.pos-road.pos)) best=c; }
+    if(best){ const other=1-best.lane, clear=!road.cars.some(o=>o!==best&&o.lane===other&&Math.abs(o.pos-best.pos)<(o.oncoming?85:28));
+      if(clear){ best.tlane=other; best.tx=other?1.8:-1.8; best.yieldT=0.45; return true; } }
+    return false;
+  }
+  function cycleLights(){ v4.lights=(v4.lights+1)%4; ui.lights=v4.lights; save4(); click4(); if(v4.lights===3){ yieldAhead(); react("excited",1.0,"high",0); } }
+  function cycleWipers(){ v4.wipers=(v4.wipers+1)%4; save4(); click4(); if(v4.wipers){ cab.wipDir=1; swish(0.7,0.05,road.rain*(1-road.tunnel)<0.08); if(road.rain>0.3) react("joy",1.0,"wipe",0); } }
   function toggleAC(){ v4.ac=v4.ac?0:1; if(v4.ac&&!v4.fan) v4.fan=1; save4(); click4(); if(v4.ac){ audio.event({type:"thump",amt:0.12}); if(cab.cabinT>27) react("joy",1.4,"cool",1); } }
   function cycleFan(){ v4.fan=(v4.fan+1)%5; save4(); click4(); }
   function cycleTemp(d){ v4.temp=clamp(v4.temp+d,18,28); save4(); click4(0.04); }
@@ -4177,10 +4557,7 @@ registerProcessor('engine-synth', EngineProc);`;
     if(on===cab.hornOn) return; cab.hornOn=on; horn(on);
     if(!on) return;
     react("shock",0.9,"honk",1);
-    // the car ahead in our lane moves over if the other lane is clear
-    let best=null; for(const c of road.cars){ const dz=c.pos-road.pos; if(dz>3&&dz<70&&c.lane===road.lane&&c.tx==null&&(!best||dz<best.pos-road.pos)) best=c; }
-    if(best){ const other=1-best.lane, clear=!road.cars.some(o=>o!==best&&o.lane===other&&Math.abs(o.pos-best.pos)<28);
-      if(clear){ best.tlane=other; best.tx=other?1.8:-1.8; best.yieldT=0.5; } }
+    yieldAhead();
   }
   const HITS=[
     {r:[88,280,30,20],   f:toggleHazard},
@@ -4289,7 +4666,7 @@ registerProcessor('engine-synth', EngineProc);`;
       if(S.engine==="running" && S.rpm>2200 && S.pedal<0.05 && (S.decelCut||S.limiter)){
         const sport=S.gear==="S"||S.manual;
         const rate=S.limiter?4:S.popWin*(sport?8:3.5)+(S.rpm>3500?(sport?0.9:0.3):0);
-        if(Math.random()<rate*dt){ audio.event({type:"pop",amt:Math.random()}); onSimEvent({type:"pop"}); }
+        if(Math.random()<rate*dt){ audio.event({type:"pop",amt:Math.random()}); onSimEvent({type:"pop"}); if(ENV.night>0.3||road.tunnel>0.3) road.backfire=0.75+Math.random()*0.25; }
       }
       const kmhNow=Math.abs(S.v*3.6);
       if(S.brake>0.15 && ui.prevKmh>0.8 && kmhNow<0.05){ audio.event({type:"settle"}); onSimEvent({type:"settle"}); }
