@@ -60,6 +60,7 @@
   .stage.noroad #road { display:none; }
   .stage canvas { display:block; width:100%; height:auto; image-rendering:pixelated; image-rendering:crisp-edges; }
   .stage #road, .stage #cluster { display:none !important; }
+  #btnCluster { display:none !important; }
   /* portrait phones: zoom into the driver's side so the cluster stays readable */
   @media (orientation:portrait) and (max-width:700px) {
     .stage { aspect-ratio:448/450; overflow:hidden; }
@@ -250,7 +251,7 @@
 (() => {
   "use strict";
   const canvas = document.getElementById("cluster");
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctx = canvas.getContext("2d", { alpha: true });
   ctx.imageSmoothingEnabled = false;
 
   const C = {
@@ -2943,7 +2944,7 @@ registerProcessor('engine-synth', EngineProc);`;
     clusterBtn.innerHTML=c==="analog"?"<b>"+an+"</b>/"+dg:an+"/<b>"+dg+"</b>";
   }
   clusterBtn.addEventListener("click",()=>setCluster(ui.cluster==="analog"?"digital":"analog",true));
-  setCluster((()=>{ try{ return localStorage.getItem("mdc-cluster-style")==="analog"?"analog":"digital"; }catch(e){ return "digital"; } })(),false);
+  setCluster("digital",false);   // v4: the pod is built around the digital cluster
   const fullBtn=$("btnFull");
   fullBtn.addEventListener("click",()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
   document.addEventListener("fullscreenchange",()=>fullBtn.classList.toggle("on",!!document.fullscreenElement));
@@ -3280,14 +3281,10 @@ registerProcessor('engine-synth', EngineProc);`;
   canvas.addEventListener("pointerdown",()=>{ ui.tripPage=(ui.tripPage+1)%5; });
   function draw(now){
     if(ui.cluster==="analog"){ drawAnalog(now); return; }
-    const bgG=ctx.createLinearGradient(0,0,0,198);
-    bgG.addColorStop(0,"#080d15"); bgG.addColorStop(0.55,"#03060b"); bgG.addColorStop(1,"#070a11");
-    ctx.fillStyle=bgG; ctx.fillRect(0,0,320,198);
+    ctx.clearRect(0,0,320,198);   // v4: the binnacle pod draws the smoked lens behind this layer
     const vg=ctx.createRadialGradient(160,88,20,160,88,170);
     vg.addColorStop(0,"rgba(40,90,160,.12)"); vg.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=vg; ctx.fillRect(0,0,320,198);
-    rrPath(1.5,1.5,317,195,10); ctx.strokeStyle="#5b6676"; ctx.lineWidth=1; ctx.stroke();
-    rrPath(4.5,4.5,311,189,8); ctx.strokeStyle="#162030"; ctx.stroke();
     drawTurn(25,14,true,(ui.left||ui.hazard)&&ui.blink);
     drawTurn(295,14,false,(ui.right||ui.hazard)&&ui.blink);
     drawVerticalGauge(12,43,"H","C",clamp((ui.tempDisp-50)/70,0,1)*8,8,S.coolant>108?C.red:C.blue,8);
@@ -3320,6 +3317,7 @@ registerProcessor('engine-synth', EngineProc);`;
     lamp(264,94,"TCS",bulb||ign&&(!S.tcsOn||S.tcs>0&&blinkOn),C.amber);
     lamp(264,106,"ABS",bulb||ign&&S.abs>0&&blinkOn,C.amber);
     lamp(264,118,"CAM",bulb&&S.P.cam>0||ign&&run&&S.camOn,C.green);
+    lamp(264,130,"HI",bulb||ign&&ENV.head&&ENV.hi,C.blue);
 
     // transmission info
     const kmh=S.v*3.6;
@@ -3369,15 +3367,7 @@ registerProcessor('engine-synth', EngineProc);`;
     text(tripPage(),160,191,7,C.muted,"center");
     text(String(Math.floor(S.odometer)).padStart(6,"0")+" km",265,191,10,C.white,"right");
 
-    const sheen=ctx.createLinearGradient(0,0,320,198);
-    sheen.addColorStop(0,"rgba(255,255,255,.05)"); sheen.addColorStop(0.35,"rgba(255,255,255,0)");
-    ctx.fillStyle=sheen; ctx.fillRect(0,0,320,198);
-    if(!S.ignition){
-      rect(0,0,320,198,"rgba(0,0,0,.66)");
-      text("IGNITION OFF",160,96,14,C.white,"center","bold");
-      text("PRESS I TO START",160,112,7,C.muted,"center");
-    }
-    if(ui.paused) text("PAUSED",160,26,8,C.amber,"center","bold");
+    // v4: no flat sheen or "ignition off" plate; the pod lens dims and reflects instead
     void kmh;
   }
 
@@ -3890,19 +3880,53 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.lineTo(672,221.5); ck.quadraticCurveTo(702,222.5,718,236.5); ck.quadraticCurveTo(736,252.5,742,266.5); ck.stroke();
     // defroster slots on the passenger side of the dash top
     for(let x=24;x<206;x+=6) cr(x,264,4,1,ic([10,12,16]));
-    // binnacle cavity and the cluster
-    ck.fillStyle="#04060a"; ck.beginPath(); ck.moveTo(300,240); ck.quadraticCurveTo(312,229,336,228); ck.lineTo(672,228); ck.quadraticCurveTo(696,229,708,240); ck.lineTo(708,CH); ck.lineTo(300,CH); ck.closePath(); ck.fill();
-    ck.drawImage(canvas,CLX,CLY);
-    // shroud lip shadow over the top of the cluster
-    const sh=ck.createLinearGradient(0,CLY,0,CLY+10); sh.addColorStop(0,"rgba(0,0,0,.55)"); sh.addColorStop(1,"rgba(0,0,0,0)");
-    ck.fillStyle=sh; ck.fillRect(CLX,CLY,320,10);
-    // beam + hazard telltales on the shroud
-    const on=S.ignition;
-    if(on && ENV.head){ const hi=ENV.hi; cglow(hi?"#2b8cff":"#00f13c",6,()=>{ ck.fillStyle=hi?"#3b9bff":"#2bff6a";
-      ck.beginPath(); ck.arc(DX-128,229.5,3,Math.PI*0.5,Math.PI*1.5,true); ck.closePath(); ck.fill();
-      for(let i=0;i<3;i++) ck.fillRect(DX-136,227+i*2,5,1); }); }
-    if(ui.hazard && ui.blink) cglow("#ff3038",6,()=>{ ck.strokeStyle="#ff4a50"; ck.lineWidth=1.2; ck.beginPath(); ck.moveTo(DX+128,226); ck.lineTo(DX+123,233); ck.lineTo(DX+133,233); ck.closePath(); ck.stroke(); });
-    if(v4.ac && on) ctx2("A/C",DX+100,230,6,"#2bff6a","center","bold");
+    pod();
+  }
+  // ---- instrument pod: the cluster sits under a smoked lens, recessed in the dash
+  function podPath(x0,y0,x1,y1,r,arch,rb){
+    ck.beginPath();
+    ck.moveTo(x0,y1); ck.lineTo(x0,y0+r);
+    ck.quadraticCurveTo(x0,y0,x0+r,y0-arch*0.15);
+    ck.quadraticCurveTo((x0+x1)/2,y0-arch*2,x1-r,y0-arch*0.15);
+    ck.quadraticCurveTo(x1,y0,x1,y0+r);
+    ck.lineTo(x1,y1-rb); ck.quadraticCurveTo(x1,y1,x1-rb,y1); ck.lineTo(x0+rb,y1); ck.quadraticCurveTo(x0,y1,x0,y1-rb); ck.closePath();
+  }
+  function pod(){
+    const on=S.ignition, L=cabL;
+    const ox0=CLX-13, ox1=CLX+333, oy0=CLY-11, lx0=CLX+1, lx1=CLX+319, ly0=CLY+3, ly1=CLY+196;
+    // shroud body (part of the dash moulding) and its rolled lip
+    podPath(ox0-6,oy0-5,ox1+6,CH+20,30,6,0); ck.fillStyle=ic(DASH,1.08); ck.fill();
+    ck.save(); ck.clip(); ck.fillStyle=grain; ck.fillRect(ox0-10,oy0-12,ox1-ox0+20,CH-oy0+30); ck.restore();
+    podPath(ox0-6,oy0-5,ox1+6,CH+20,30,6,0); ck.strokeStyle=ic([96,104,120]); ck.lineWidth=1; ck.stroke();
+    // recessed inner walls: the top wall is in the shroud's shadow, the sides catch a little light
+    podPath(ox0,oy0,ox1,CH+20,26,5,0);
+    const wg=ck.createLinearGradient(ox0,0,ox1,0);
+    wg.addColorStop(0,ic([30,34,42])); wg.addColorStop(0.07,ic([12,14,19])); wg.addColorStop(0.93,ic([12,14,19])); wg.addColorStop(1,ic([30,34,42]));
+    ck.fillStyle=wg; ck.fill();
+    const tg=ck.createLinearGradient(0,oy0-8,0,ly0+6); tg.addColorStop(0,"rgba(0,0,0,.7)"); tg.addColorStop(1,"rgba(0,0,0,0)");
+    ck.fillStyle=tg; ck.fill();
+    // smoked lens with the instruments behind it
+    ck.save(); podPath(lx0,ly0,lx1,ly1,20,4,14); ck.clip();
+    const bg=ck.createRadialGradient(DX,CLY+90,20,DX,CLY+90,210);
+    bg.addColorStop(0,"#07101b"); bg.addColorStop(0.7,"#03060c"); bg.addColorStop(1,"#010204");
+    ck.fillStyle=bg; ck.fillRect(lx0-2,ly0-10,lx1-lx0+4,ly1-ly0+14);
+    if(on) ck.drawImage(canvas,CLX,CLY);
+    else { ck.globalAlpha=0.16; ck.drawImage(canvas,CLX,CLY); ck.globalAlpha=1; }
+    // shadow cast by the shroud lip and a soft vignette at the lens edge
+    const sh=ck.createLinearGradient(0,ly0-6,0,ly0+30); sh.addColorStop(0,"rgba(0,0,0,.75)"); sh.addColorStop(1,"rgba(0,0,0,0)");
+    ck.fillStyle=sh; ck.fillRect(lx0,ly0-8,lx1-lx0,40);
+    const vg=ck.createRadialGradient(DX,CLY+100,120,DX,CLY+100,230); vg.addColorStop(0,"rgba(0,0,0,0)"); vg.addColorStop(1,"rgba(0,0,0,.45)");
+    ck.fillStyle=vg; ck.fillRect(lx0,ly0-6,lx1-lx0,ly1-ly0+8);
+    // the glass picks up the windscreen: a soft diagonal reflection, weaker at night
+    const sky=mixc(ENV.hor,[255,255,255],0.3), ra=0.075*(0.35+0.65*clamp(L,0,1));
+    const rg=ck.createLinearGradient(lx0,ly0,lx0+170,ly0+120);
+    rg.addColorStop(0,rgbs(sky,ra)); rg.addColorStop(0.45,rgbs(sky,ra*0.5)); rg.addColorStop(0.46,rgbs(sky,0)); rg.addColorStop(1,rgbs(sky,0));
+    ck.fillStyle=rg; ck.fillRect(lx0,ly0-6,lx1-lx0,ly1-ly0+8);
+    ck.fillStyle=rgbs(sky,ra*0.8); ck.beginPath(); ck.moveTo(lx1-120,ly0-6); ck.lineTo(lx1-96,ly0-6); ck.lineTo(lx1-150,ly1); ck.lineTo(lx1-174,ly1); ck.closePath(); ck.fill();
+    ck.restore();
+    // lens rim: dark seal, then a thin bright edge where the glass bends
+    podPath(lx0,ly0,lx1,ly1,20,4,14); ck.strokeStyle="rgba(0,0,0,.85)"; ck.lineWidth=2; ck.stroke();
+    podPath(lx0+1.5,ly0+1.5,lx1-1.5,ly1-1,18.5,4,13); ck.strokeStyle=rgbs(sky,0.08+0.06*clamp(L,0,1)); ck.lineWidth=1; ck.stroke();
   }
   function stalks(){
     // left stalk: wipers. right stalk: lights + turn signals (JDM layout)
