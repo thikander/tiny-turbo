@@ -28,6 +28,19 @@ A browser toy and small game in **one HTML file** (`index.html`, no build, no de
 - **Mochi in Thai:** cute and playful, using endings like น้า, จ้า and อ่ะ, and words like งืม, คิกๆ, ว้าย.
 - **No real trademarks:** the analog cluster says "TINY TURBO" where a brand logo would be. Don't add brand logos.
 
+## v4 (cockpit view) — `v4/index.html`
+
+A copy of `index.html` served at `/tiny-turbo/v4/`. Everything above still applies; the differences:
+
+- **One 800×450 canvas (`#cockpit`)** shows the driver's view of a right-hand-drive car. The old `#road` and `#cluster` canvases are still drawn every frame but hidden; the cockpit copies them in.
+- **Road render:** `RW=800, RH=256, HZ=150, K=2.5, CX=504`. `CX` is the projection centre = the driver's eye axis = the centre of the cluster, so the road's vanishing point sits straight above the cluster (off-axis projection). `K` scales every pixel constant that used to be tuned for the 320-px road (sky, sun, moon, clouds, ridges, skyline, rain, speed blur); `SX0=160*K-CX` re-centres old 320-px sky coordinates. `drawHood()` is no longer called; the cockpit draws its own hood.
+- **COCKPIT section** (before INPUT): `EYE(d,lat,h)` projects eye-relative points with a fixed focal length `FI` (the cabin does not zoom with speed). Draw order: road, hood, glass (cluster reflection at night, rain beads, wipers, tint band), mirror + charm, right A-pillar + boost pod, dash + binnacle + cluster (1:1 at `CLX,CLY`), stalks, key, console, steering wheel rim last.
+- **Controls:** `HITS` lists clickable areas in canvas pixels; keys `H Z V X C M` are handled in the same section. Gear letters dispatch the same keyboard events as the keys.
+- **New systems:** `ui.lights` (0 AUTO, 1 OFF, 2 LOW, 3 HIGH) drives `ENV.head` / `ENV.hi` in `updateEnv`, `lightAt` and the floor `scan`; `ui.hazard` blinks both arrows; `S.acLoad` (Nm) is an A/C compressor load in `createSim` (idle target +90 rpm, cut in 2.5 s after start, faded in above 500 rpm so it can't stall the engine); honked traffic cars get `c.tx/c.tlane/c.yieldT` and drift to the other lane in `updateTraffic`; the radio is procedural (three stations scheduled 16th by 16th on the main thread, through a speaker filter and an analyser for the VFD bars).
+- **Storage:** `mdc-v4` (JSON: lights, wipers, radio, rvol, ac, fan, temp, charm) and `mdc-v4-help-seen`. Other keys are shared with the main game (same origin).
+- **Portrait phones:** CSS crops the cockpit to the driver's side (`#cockpit` at 178.57% width, -62.5% left).
+- **Rebuilding v4 from a newer `index.html`:** port changes by hand or diff; the road constants, the COCKPIT section and the small hooks listed above are the only v4-specific parts.
+
 ## 2. Repo layout
 
 ```

@@ -6,6 +6,26 @@ A low-res instrument cluster for a small turbo car with a CVT, running in one HT
 
 ![Cluster and road view](screenshot.png)
 
+### v4: cockpit view (preview)
+
+**Play v4:** https://thikander.github.io/tiny-turbo/v4/
+
+The same car and cluster, seen from the driver's seat of a right-hand-drive car. The road's vanishing point sits straight ahead of the driver, and the hood, wipers, mirror, binnacle and steering wheel all line up on that axis. The cabin works:
+
+| Control | Key | Click / tap |
+| --- | --- | --- |
+| Horn | `H` (hold) | Steering wheel rim. The car ahead moves over if the other lane is clear |
+| Hazard lights | `Z` | Red button on the console |
+| Headlights: AUTO / OFF / LOW / HIGH | `V` | Right stalk. High beam reaches about twice as far |
+| Wipers: OFF / INT / LO / HI | `X` | Left stalk. Rain beads build up on the glass and the blades clear them |
+| A/C on/off | `C` | A/C button. The compressor loads the engine and cools the cabin; FAN and the temperature knob are clickable too |
+| Radio: LO-FI / CITY / NIGHT / OFF | `M` | Radio display or TUNE knob; VOL knob sets the radio volume |
+| Gear | `P R N D S L` | Letters on the shifter gate |
+| Start / stop | `I` | Ignition key |
+| Charm | | Click the charm under the mirror to change it; it swings with the car |
+
+On a phone held upright, v4 zooms into the driver's side so the cluster stays readable; turn the phone sideways to see the whole cabin.
+
 ## Controls
 
 | Key | Action |
