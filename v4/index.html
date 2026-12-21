@@ -1229,7 +1229,7 @@ registerProcessor('engine-synth', EngineProc);`;
     pitch:0, pitchV:0, roll:0, rollV:0, heave:0, wall:0, backfire:0,
     w4:[{z:0,vz:0},{z:0,vz:0},{z:0,vz:0},{z:0,vz:0}], wQ:[],
     accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
-    hour:(()=>{ const d=new Date(); return d.getHours()+d.getMinutes()/60; })() };
+    hour:(()=>{ const q=parseFloat(new URLSearchParams(location.search).get("hour")); if(q>=0&&q<24) return q; const d=new Date(); return d.getHours()+d.getMinutes()/60; })() };   // ?hour=12 starts the clock at noon (handy for testing)
 
   const hash=n=>{ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); };
   const mixc=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
@@ -3591,8 +3591,8 @@ registerProcessor('engine-synth', EngineProc);`;
     const vg=ctx.createRadialGradient(160,88,20,160,88,170);
     vg.addColorStop(0,"rgba(40,90,160,.12)"); vg.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle=vg; ctx.fillRect(0,0,320,198);
-    drawTurn(25,14,true,(ui.left||ui.hazard)&&ui.blink);
-    drawTurn(295,14,false,(ui.right||ui.hazard)&&ui.blink);
+    drawTurn(52,50,true,(ui.left||ui.hazard)&&ui.blink);   // v4: inside the wheel opening (the rim covers the top corners)
+    drawTurn(268,50,false,(ui.right||ui.hazard)&&ui.blink);
     drawVerticalGauge(12,43,"H","C",clamp((ui.tempDisp-50)/70,0,1)*8,8,S.coolant>108?C.red:C.blue,8);
     drawVerticalGauge(308,43,"F","E",ui.fuelDisp,100,ui.lowFuel?C.red:"#cbd2dc",8);
     text("♨",20,83,10,C.muted,"center");
@@ -3875,7 +3875,7 @@ registerProcessor('engine-synth', EngineProc);`;
     wiperpls:["มองไม่เห็นเลย! เปิดที่ปัดน้ำฝนสิ","ฝนเต็มกระจกแล้วน้า"],
     high:["ไฟสูงสว่างมาก!","ระวังแยงตาคันหน้าน้า"],
     dark:["มืดตึ๊ดตื๋อ! เปิดไฟสิ","มองไม่เห็นทางเลย…"],
-    charm:["มิคุน่ารักจัง~","แกว่งดุ๊กดิ๊ก~ ♪","ทวินเทลปลิวเลย!","มิคุจัง~ ♥"]
+    charm:["เครื่องรางใหม่!","น่ารักจัง~","แกว่งดุ๊กดิ๊ก~ ♪","ห้อยไว้ให้ขับปลอดภัยน้า"]
   });
   Object.assign(LINES.en,{
     honk:["HONK!","why the horn~","move over!","that was loud!"],
@@ -3888,7 +3888,7 @@ registerProcessor('engine-synth', EngineProc);`;
     wiperpls:["can't see! wipers please","the glass is all rain"],
     high:["high beams!","don't dazzle the car ahead"],
     dark:["it's so dark! lights on","I can't see the road…"],
-    charm:["Miku~ ♪","so cute~","twintails swinging!","Hatsune Miku ♥"]
+    charm:["new charm!","so cute~","swing swing~ ♪","a drive-safe charm!"]
   });
 
   // ---- small helpers
@@ -4042,7 +4042,7 @@ registerProcessor('engine-synth', EngineProc);`;
     // steering wheel follows the road curvature and the lane change
     const st=clamp(road.k*2.4*15+road.latV*0.35,-1.4,1.4);
     cab.steer+=(st-cab.steer)*clamp(dt*6,0,1);
-    // charm: realistic 240Hz sub-stepped 3D double-pendulum + torsion + vertical bounce + Miku twin-tail physics
+    // charm: sub-stepped double pendulum (string + body) + twist + vertical bounce + a lagging tassel
     const a=(v-cab.lastV)/Math.max(dt,1e-3); cab.lastV=v; cab.accF+=(a-cab.accF)*clamp(dt*9,0,1);
     const lat=road.k*v*Math.abs(v)+road.latA-9.81*(road.roll||0)*0.45;
     if(road.bump>0.72 && cab.lastBump<=0.72){
@@ -4068,7 +4068,7 @@ registerProcessor('engine-synth', EngineProc);`;
       cab.charmTwistV+=aTw*h4; cab.charmTwist+=cab.charmTwistV*h4;
       // vertical string elasticity / bump bounce
       cab.charmYV+=(-260*cab.charmY-14*cab.charmYV)*h4; cab.charmY+=cab.charmYV*h4;
-      // Miku twin-tails secondary hair pendulum
+      // tassel: secondary pendulum hanging off the body
       const aTail=-(g/0.095)*Math.sin(cab.tailA)-2.4*cab.tailV+20*(cab.charmBodyA-cab.tailA)-0.55*cab.charmBodyV;
       cab.tailV+=aTail*h4; cab.tailA+=cab.tailV*h4;
     }
@@ -4278,78 +4278,51 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.fillStyle="rgba(255,255,255,.08)"; ck.beginPath(); ck.moveTo(xL+20,my); ck.lineTo(xL+44,my); ck.lineTo(xL+14,my+mh); ck.lineTo(xL-10,my+mh); ck.closePath(); ck.fill();
     ck.restore();
 
-    // ---- HATSUNE MIKU CHIBI CHARM (double-pendulum body + swaying twin-tails + 3D twist)
+    // ---- hanging charm: string + body (double pendulum), twist, and a tassel that lags behind
+    const CHC=["#d43848","#c8d2dc","#b8c2d0","#ff9db5"][v4.charm]||"#d43848";
     const px=mx, py=my+mh+3;
     const Ls=(28*Math.cos(cab.charmB)+7)*(1+cab.charmY*4.5);
     const ex=px+Math.sin(cab.charmA)*Ls, ey=py+Math.cos(cab.charmA)*Ls;
-    // slightly curved teal lanyard string
     const mxS=px+Math.sin(cab.charmA)*Ls*0.52, myS=py+Math.cos(cab.charmA)*Ls*0.52+Math.abs(cab.charmV)*0.25;
-    ck.strokeStyle="#39c5bb"; ck.lineWidth=1.2; ck.beginPath(); ck.moveTo(px,py); ck.quadraticCurveTo(mxS,myS,ex,ey); ck.stroke();
-    // silver jump ring at charm top
+    ck.strokeStyle=CHC; ck.lineWidth=1.2; ck.beginPath(); ck.moveTo(px,py); ck.quadraticCurveTo(mxS,myS,ex,ey); ck.stroke();
     ck.strokeStyle="#c8d2dc"; ck.lineWidth=1; ck.beginPath(); ck.arc(ex,ey,1.6,0,Math.PI*2); ck.stroke();
-
     ck.save();
     ck.translate(ex,ey+1);
     ck.rotate(-cab.charmBodyA*0.78);
-    const sc=clamp(1-cab.charmB*0.24,0.78,1.24);
-    const twX=Math.max(0.46,Math.abs(Math.cos(cab.charmTwist)));
+    const sc=clamp(1-cab.charmB*0.24,0.78,1.24), twX=Math.max(0.46,Math.abs(Math.cos(cab.charmTwist)));
     ck.scale(sc*twX,sc);
-    const lit=cabL>0.4?1:0.78, c=(r,g,b)=>"rgb("+((r*lit)|0)+","+((g*lit)|0)+","+((b*lit)|0)+")";
-    const teal=c(57,197,187), tealD=c(28,142,138), tealL=c(134,242,234);
-    const dark=c(28,32,42), pink=c(235,34,126), skin=c(255,232,218), shirt=c(212,218,226);
-
-    // secondary-physics long twin-tails behind body!
-    const tLag=(cab.charmBodyA-cab.tailA)*12;
-    for(const side of [-1,1]){
-      ck.save();
-      ck.translate(side*6.5,5);
-      ck.rotate(side*0.18+(cab.charmBodyA-cab.tailA)*0.65);
-      // outer teal tail silhouette
-      ck.fillStyle=tealD;
-      ck.beginPath(); ck.moveTo(0,0); ck.quadraticCurveTo(side*6+tLag*0.2,10,side*4+tLag*0.35,23);
-      ck.lineTo(side*0.5+tLag*0.25,21); ck.quadraticCurveTo(side*2,10,-side*1,1); ck.closePath(); ck.fill();
-      ck.fillStyle=teal;
-      ck.beginPath(); ck.moveTo(0,0); ck.quadraticCurveTo(side*5+tLag*0.2,9,side*3.2+tLag*0.32,21);
-      ck.lineTo(side*1+tLag*0.22,19); ck.quadraticCurveTo(side*2.2,9,-side*0.5,1); ck.closePath(); ck.fill();
-      // highlight streak on twintail
-      ck.fillStyle=tealL; ck.fillRect(side>0?1:-2,4,1,8);
-      // iconic black + magenta square hair tie!
-      ck.fillStyle=dark; ck.fillRect(side>0?-1:-3,-1,4,4);
-      ck.strokeStyle=pink; ck.lineWidth=0.9; ck.strokeRect(side>0?-0.5:-2.5,-0.5,3,3);
-      ck.restore();
-    }
-
-    // chibi body: sleeveless silver-grey top + teal tie + dark pleated skirt + boots
-    ck.fillStyle=shirt; ck.fillRect(-4,13,8,6);
-    ck.fillStyle=teal; ck.fillRect(-1,14,2,5);          // iconic teal necktie
-    ck.fillStyle=dark; ck.fillRect(-5,19,10,4);         // pleated skirt
-    ck.fillStyle=teal; ck.fillRect(-5,22,10,1);         // skirt teal trim
-    ck.fillStyle=skin; ck.fillRect(-3,23,2,2); ck.fillRect(1,23,2,2);
-    ck.fillStyle=dark; ck.fillRect(-3,25,2,3); ck.fillRect(1,25,2,3); // boots
-
-    // chibi head + bangs
-    ck.fillStyle=teal; ck.beginPath(); ck.arc(0,7,7,0,Math.PI*2); ck.fill();
-    ck.fillStyle=tealL; ck.fillRect(-4,2,3,1); ck.fillRect(1,2,3,1);  // hair shine
-    ck.fillStyle=skin; ck.fillRect(-5,6,10,7);
-    // teal bangs & side locks framing face
-    ck.fillStyle=teal; ck.fillRect(-6,4,12,3); ck.fillRect(-6,7,2,6); ck.fillRect(4,7,2,6);
-    ck.fillStyle=tealD; ck.fillRect(-2,6,1,2); ck.fillRect(1,6,1,2);
-    // cute face expression (cycles on click: 0=smile, 1=happy ^^, 2=wink ♪)
-    const exp=v4.charm%3;
-    ck.fillStyle=c(255,158,180); ck.fillRect(-4,10,2,1); ck.fillRect(2,10,2,1); // blush
-    if(exp===0){
-      ck.fillStyle=tealD; ck.fillRect(-3,8,2,2); ck.fillRect(1,8,2,2);
-      ck.fillStyle="#ffffff"; ck.fillRect(-3,8,1,1); ck.fillRect(1,8,1,1);
-      ck.fillStyle=c(150,70,80); ck.fillRect(-1,11,2,1);
-    } else if(exp===1){
-      ck.fillStyle=dark; ck.fillRect(-4,9,3,1); ck.fillRect(1,9,3,1);
-      ck.fillStyle=pink; ck.fillRect(-1,11,2,1);
-    } else {
-      ck.fillStyle=tealD; ck.fillRect(-3,8,2,2); ck.fillStyle="#ffffff"; ck.fillRect(-3,8,1,1);
-      ck.fillStyle=dark; ck.fillRect(1,9,3,1);
-      ck.fillStyle=pink; ck.fillRect(-1,11,2,1);
-      // tiny floating teal musical note
-      ck.fillStyle=tealL; ck.fillRect(9,0,1,4); ck.fillRect(10,0,2,1); ck.fillRect(7,3,2,2);
+    const lit=cabL>0.4?1:0.72, c=(r,g,b)=>"rgb("+((r*lit)|0)+","+((g*lit)|0)+","+((b*lit)|0)+")";
+    const lag=(cab.charmBodyA-cab.tailA)*0.65;
+    const tassel=(x,y,col,len)=>{ ck.save(); ck.translate(x,y); ck.rotate(lag); ck.fillStyle=col;
+      for(let i=-1;i<=1;i++) ck.fillRect(i*1.2-0.5,0,1,len-Math.abs(i)); ck.fillRect(-1.5,-1,3,2); ck.restore(); };
+    if(v4.charm===0){            // omamori: red brocade pouch, gold knot and tassel
+      tassel(0,19,c(255,184,77),7);
+      ck.fillStyle=c(255,184,77); ck.fillRect(-2,-1,4,3);
+      ck.fillStyle=c(176,28,44); ck.beginPath(); ck.moveTo(-5,3); ck.quadraticCurveTo(0,0,5,3); ck.lineTo(6,19); ck.lineTo(-6,19); ck.closePath(); ck.fill();
+      ck.fillStyle=c(214,48,62); ck.fillRect(-5,4,4,14);
+      ck.strokeStyle=c(255,184,77); ck.lineWidth=0.8; ck.beginPath(); ck.moveTo(-5,3); ck.quadraticCurveTo(0,0,5,3); ck.lineTo(6,19); ck.lineTo(-6,19); ck.closePath(); ck.stroke();
+      ck.fillStyle=c(255,210,102); ck.fillRect(-4,6,8,1); ck.fillRect(-4,16,8,1);
+      ck.fillStyle=c(255,242,224); ck.fillRect(-2,8,4,7); ck.fillStyle=c(176,28,44); ck.fillRect(-1,9,2,1); ck.fillRect(-1,11,2,1); ck.fillRect(-1,13,2,1);
+    } else if(v4.charm===1){     // pine-tree air freshener
+      ck.fillStyle=c(26,128,64); ck.beginPath(); ck.moveTo(0,1); ck.lineTo(-7,10); ck.lineTo(-3,10); ck.lineTo(-8,18); ck.lineTo(8,18); ck.lineTo(3,10); ck.lineTo(7,10); ck.closePath(); ck.fill();
+      ck.fillStyle=c(46,178,92); ck.beginPath(); ck.moveTo(0,1); ck.lineTo(-7,10); ck.lineTo(-3,10); ck.lineTo(-8,18); ck.lineTo(0,18); ck.closePath(); ck.fill();
+      ck.fillStyle=c(255,255,255); ck.fillRect(-4,13,8,2); ck.fillStyle=c(26,128,64); ck.fillRect(-3,13,1,1); ck.fillRect(0,14,1,1); ck.fillRect(2,13,1,1);
+      ck.fillStyle=c(130,84,46); ck.fillRect(-1,18,2,4);
+    } else if(v4.charm===2){     // tiny turbo: its compressor wheel spins with the real turbo
+      ck.fillStyle=c(150,160,176); ck.fillRect(4,4,7,4); ck.fillStyle=c(210,218,230); ck.fillRect(4,4,7,1);
+      ck.fillStyle=c(184,194,208); ck.beginPath(); ck.arc(0,10,7.5,0,Math.PI*2); ck.fill();
+      ck.fillStyle=c(120,130,146); ck.beginPath(); ck.arc(0,10,7.5,Math.PI*0.15,Math.PI*0.85); ck.fill();
+      ck.fillStyle=c(26,32,42); ck.beginPath(); ck.arc(0,10,4,0,Math.PI*2); ck.fill();
+      const sp=(performance.now()*0.03*(0.15+S.turbo))%6.283; ck.strokeStyle=c(232,238,246); ck.lineWidth=0.9;
+      for(let i=0;i<3;i++){ const a=sp+i*2.094; ck.beginPath(); ck.moveTo(0,10); ck.lineTo(Math.cos(a)*3.5,10+Math.sin(a)*3.5); ck.stroke(); }
+      tassel(0,18,c(214,40,54),5);
+    } else {                     // mini mochi plush with a little bell
+      tassel(0,16,c(255,200,90),4);
+      ck.fillStyle=c(255,243,246); ck.beginPath(); ck.ellipse(0,10,8.5,7,0,0,Math.PI*2); ck.fill();
+      ck.fillStyle=c(241,205,216); ck.beginPath(); ck.ellipse(1.5,12.5,6.5,3.5,0,0,Math.PI); ck.fill();
+      ck.strokeStyle=c(74,47,61); ck.lineWidth=0.9; ck.beginPath(); ck.ellipse(0,10,8.5,7,0,0,Math.PI*2); ck.stroke();
+      ck.fillStyle=c(43,27,37); ck.fillRect(-4,8,2,2); ck.fillRect(2,8,2,2); ck.fillRect(-1,11,1,1); ck.fillRect(1,11,1,1); ck.fillRect(0,12,1,1);
+      ck.fillStyle=c(255,157,181); ck.fillRect(-7,10,2,1); ck.fillRect(5,10,2,1);
     }
     ck.restore();
   }
@@ -4488,22 +4461,24 @@ registerProcessor('engine-synth', EngineProc);`;
   function stalks(){
     // Clean backlit LIGHT switch on right dash cheek (matches reference: no heavy box border) + subtle dark WIPER recess on left
     const wl=["OFF","INT","LO","HI"][v4.wipers], ll=["AUTO","OFF","LOW","HIGH"][v4.lights];
-    const wc=v4.wipers?"#6ec8ff":"#4a5a72", lc=["#ffb72b","#64748c","#2bff6a","#3b9bff"][v4.lights];
+    const wc=v4.wipers?"#6ec8ff":"#7d8ea8", lc=["#ffb72b","#64748c","#2bff6a","#3b9bff"][v4.lights];
     // Right LIGHT backlit indicator directly on sculpted dash panel
     crr(688,318,38,40,5); ck.fillStyle="rgba(6,10,16,.55)"; ck.fill();
     ctx2("LIGHT",707,326,6.5,"#c4d4ea","center","bold");
     cglow(v4.lights!==1?lc:"transparent",v4.lights!==1?5:0,()=>{
-      ck.strokeStyle=lc; ck.lineWidth=1.4;
-      ck.beginPath(); ck.arc(707,338,4.2,0,Math.PI*2); ck.stroke();
-      for(let a=0;a<6;a++){ const ag=a/6*Math.PI*2; ck.beginPath(); ck.moveTo(707+Math.cos(ag)*6,338+Math.sin(ag)*6); ck.lineTo(707+Math.cos(ag)*7.8,338+Math.sin(ag)*7.8); ck.stroke(); }
+      ck.strokeStyle=lc; ck.fillStyle=lc; ck.lineWidth=1.3;
+      ck.beginPath(); ck.moveTo(708,333); ck.quadraticCurveTo(716,333,716,338); ck.quadraticCurveTo(716,343,708,343); ck.closePath(); ck.stroke();
+      if(v4.lights===0){ ck.font="bold 5px Consolas, monospace"; ck.textAlign="center"; ck.textBaseline="middle"; ck.fillText("A",711.5,338.5); }
+      if(v4.lights!==1) for(let i=0;i<3;i++){ const y=334.5+i*3.5; ck.beginPath();
+        if(v4.lights===3){ ck.moveTo(705,y); ck.lineTo(699,y); } else { ck.moveTo(705,y); ck.lineTo(699.5,y+2.2); } ck.stroke(); }
     });
     ctx2(ll,707,351,6.5,lc,"center","bold");
     // Left WIPER subtle dark recessed switch (keeps left dash clean like reference while staying 100% clickable)
     crr(282,320,36,36,5); ck.fillStyle="rgba(6,10,16,.48)"; ck.fill();
-    ctx2("WIPER",300,328,5.8,v4.wipers?"#a8c4e0":"#4e5e74","center","bold");
+    ctx2("WIPER",300,328,6.5,v4.wipers?"#c4d4ea":"#93a4bc","center","bold");
     ck.strokeStyle=wc; ck.lineWidth=1.2; ck.beginPath(); ck.arc(300,341,5.5,Math.PI*1.15,Math.PI*1.85); ck.stroke();
     ck.beginPath(); ck.moveTo(300,342); ck.lineTo(303,335); ck.stroke();
-    ctx2(wl,300,350,5.8,wc,"center","bold");
+    ctx2(wl,300,351,6.5,wc,"center","bold");
   }
   function wheel(){
     const W=WHEEL, t0=Math.PI*0.95, t1=Math.PI*2.05;
@@ -4540,22 +4515,32 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.restore();
   }
   function keySlot(){
-    // Sleek vertical ignition/starter switch bezel on lower right (matches reference image)
-    const kx=720, ky=412;
-    crr(kx-14,ky-32,28,66,6);
-    const kg=ck.createLinearGradient(kx-14,0,kx+14,0);
+    const kx=720, ky=414, on=S.ignition, crk=S.engine==="cranking";
+    crr(kx-16,ky-34,32,68,7);
+    const kg=ck.createLinearGradient(kx-16,0,kx+16,0);
     kg.addColorStop(0,ic([34,46,66])); kg.addColorStop(0.5,ic([16,22,34])); kg.addColorStop(1,ic([28,38,56]));
     ck.fillStyle=kg; ck.fill(); ck.strokeStyle=ic(RIM,0.75); ck.lineWidth=1; ck.stroke();
-    // recessed vertical channel
-    crr(kx-5,ky-24,10,50,3); ck.fillStyle="#05070b"; ck.fill();
-    // top green ON indicator LED
-    const on=S.ignition, crk=S.engine==="cranking";
-    cglow(on?"#2bff6a":"transparent",on?6:0,()=>cr(kx-3,ky-22,6,6,on?"#34ff74":"#183622"));
-    // vertical metallic switch / key blade (shifts slightly when cranking)
-    const sy=crk?ky-6:on?ky-10:ky-2;
-    cr(kx-2.5,sy,5,18,"#dce4f0"); cr(kx-1.5,sy+1,2,16,"#ffffff");
-    // bottom red stop/tag accent
-    cglow(crk?"#ff4048":"transparent",crk?6:0,()=>cr(kx-3,ky+17,6,6,crk?"#ff555c":"#d6242c"));
+    ctx2("ACC",kx-10,ky-27,5,"#5d6b80","center","bold");
+    ctx2("ON",kx+1,ky-29,5,on&&!crk?"#5dff8a":"#5d6b80","center","bold");
+    ctx2("ST",kx+11,ky-26,5,crk?"#ffb72b":"#5d6b80","center","bold");
+    // chrome lock cylinder
+    const cg=ck.createRadialGradient(kx-3,ky-3,1,kx,ky,12);
+    cg.addColorStop(0,ic([210,222,238])); cg.addColorStop(0.5,ic([110,124,146])); cg.addColorStop(1,ic([40,50,66]));
+    ck.beginPath(); ck.arc(kx,ky,11,0,Math.PI*2); ck.fillStyle=cg; ck.fill(); ck.strokeStyle="#05070b"; ck.lineWidth=1; ck.stroke();
+    ck.beginPath(); ck.arc(kx,ky,7,0,Math.PI*2); ck.fillStyle="#0b0f16"; ck.fill();
+    if(on) cglow(crk?"#ffb72b":"#2bff6a",6,()=>{ ck.beginPath(); ck.arc(kx,ky,9,Math.PI*1.2,Math.PI*1.8); ck.strokeStyle=crk?"rgba(255,183,43,.8)":"rgba(43,255,106,.7)"; ck.lineWidth=1.2; ck.stroke(); });
+    // the key turns with the ignition: OFF -0.55 rad, ON 0, START +0.55
+    ck.save(); ck.translate(kx,ky); ck.rotate(cab.keyA);
+    cr(-1.5,-6,3,12,"#c6d0de"); cr(-1,-6,1,12,"#ffffff");
+    crr(-5,-15,10,8,2.5); ck.fillStyle="#1c222c"; ck.fill(); ck.strokeStyle="#4a5568"; ck.lineWidth=0.8; ck.stroke();
+    cr(-2.5,-12.5,5,1,"#3a4454");
+    ck.restore();
+    // key ring and tag swing a little with the car
+    const sw=Math.sin(performance.now()/380)*(0.2+Math.min(0.5,Math.abs(cab.accF)*0.08))+cab.charmA*0.3;
+    ck.save(); ck.translate(kx+3,ky+8); ck.rotate(sw);
+    ck.strokeStyle="#8a96a8"; ck.lineWidth=1; ck.beginPath(); ck.arc(0,4,3,0,Math.PI*2); ck.stroke();
+    crr(-3,8,6,10,2); ck.fillStyle=ic([224,43,54],1.1); ck.fill(); cr(-2,10,4,1,"#ff9ea6");
+    ck.restore();
   }
   function consoleUnit(now){
     const on=S.ignition;
@@ -4691,7 +4676,7 @@ registerProcessor('engine-synth', EngineProc);`;
   function cycleTemp(d){ v4.temp=clamp(v4.temp+d,18,28); save4(); click4(0.04); }
   function nextStation(){ v4.radio=(v4.radio+1)%STATIONS.length; save4(); click4(); if(S.ignition){ if(v4.radio) react("love",1.4,"radio",0); else react("content",1.0,"radiooff",0); } }
   function cycleVol(){ v4.rvol=v4.rvol>=0.99?0.2:Math.round((v4.rvol+0.2)*10)/10; save4(); click4(0.04); }
-  function nextCharm(){ v4.charm=(v4.charm+1)%3; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
+  function nextCharm(){ v4.charm=(v4.charm+1)%4; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
   function hornOn(on){
     if(on===cab.hornOn) return; cab.hornOn=on; horn(on);
     if(!on) return;
