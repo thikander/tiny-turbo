@@ -189,6 +189,14 @@
     .mid { position:fixed; right:34px; top:64px; transform:none; pointer-events:auto; }
     .ab { position:fixed; right:22px; bottom:26px; pointer-events:auto; }
   }
+  #hoodBay { display:none; position:absolute; inset:4% 5%; z-index:42; background:#070a10; border:2px solid #3c5276; border-radius:6px; box-shadow:0 12px 38px rgba(0,0,0,.85), inset 0 1px 0 rgba(140,180,235,.25); flex-direction:column; overflow:hidden; }
+  #hoodBay.open { display:flex; }
+  .hb-head { display:flex; align-items:center; justify-content:space-between; padding:5px 10px; background:linear-gradient(180deg,#1a2436,#0e1420); border-bottom:1px solid #2a3a54; font-size:11px; font-weight:bold; letter-spacing:1px; color:#c8daf2; }
+  #hbClose { background:#182232; border:1px solid #445a7e; color:#dce8f8; font:bold 11px Consolas,monospace; padding:1px 7px; border-radius:3px; cursor:pointer; }
+  #hbClose:hover { background:#2a3c58; border-color:#7aa0d6; }
+  #hoodCan { width:100%; flex:1; min-height:0; display:block; image-rendering:pixelated; image-rendering:crisp-edges; background:#05070b; object-fit:contain; }
+  .hb-bar { padding:4px 10px; background:#0b1019; border-top:1px solid #223046; font-size:10px; color:#8ea4c2; display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .hb-bar b { color:#e2eeff; }
 </style>
 </head>
 <body>
@@ -210,6 +218,7 @@
   <button id="btnVmax" class="mb" type="button"><i class="led"></i><span data-t="vmax">180 LIMIT</span></button>
   <button id="btnTcs" class="mb" type="button"><i class="led"></i><span data-t="tcs">TCS</span></button>
   <button id="btnPaint" class="mb" type="button"><span data-t="paint">PAINT</span>&nbsp;<b id="paintName">WHITE</b></button>
+  <button id="btnHood" class="mb" type="button"><i class="led"></i><span data-t="hood">HOOD</span></button>
   <button id="btnHelp" class="mb" type="button"><span data-t="help">HELP</span></button>
   <button id="btnLang" class="mb" type="button" aria-label="Language"><b>TH</b>/EN</button>
   <button id="btnFull" class="mb" type="button"><span data-t="full">FULL</span></button>
@@ -222,6 +231,11 @@
   <div id="bubble"></div>
   <div id="fail" role="status" aria-live="assertive"></div>
   <div id="dialog" role="dialog" aria-live="polite"><div id="dlgTitle"></div><div id="dlgText"></div><div id="dlgMore"></div></div>
+  <div id="hoodBay" role="dialog" aria-label="Under the Hood">
+    <div class="hb-head"><span id="hbTitle" data-t="hoodTitle">UNDER THE HOOD · 1.3L TURBO</span><button id="hbClose" type="button" aria-label="Close">✕</button></div>
+    <canvas id="hoodCan" width="320" height="200"></canvas>
+    <div class="hb-bar" id="hbBar"></div>
+  </div>
 </div>
 <div class="hint" id="hint"></div>
 <div class="pad" id="pad" aria-label="Touch controller">
@@ -3396,13 +3410,13 @@ registerProcessor('engine-synth', EngineProc);`;
   // UI language for everything outside the cluster (the cluster itself stays English like a real car)
   const UI_TXT={
     en:{ settings:"SETTINGS", sound:"SOUND", vol:"VOL", refuel:"REFUEL", oil:"OIL", trip:"TRIP RESET", pause:"PAUSE", keys:"KEYS",
-         pad:"PAD", traffic:"TRAFFIC", tune:"TUNE", vmax:"180 LIMIT", tcs:"TCS", paint:"PAINT",
+         pad:"PAD", traffic:"TRAFFIC", tune:"TUNE", vmax:"180 LIMIT", tcs:"TCS", paint:"PAINT", hood:"HOOD", hoodTitle:"UNDER THE HOOD · 1.3L TURBO",
          paints:["WHITE","SILVER","RED","YELLOW","BLUE","CARBON"],
          stages:["STOCK","STAGE 1","STAGE 2","STAGE 3"], help:"HELP", full:"FULL", hbrake:"HAND<br>BRAKE", ppause:"PAUSE", pstart:"START",
          pbrake:"BRAKE", pgas:"GAS", fuelFull:"FUEL FULL", oilFull:"OIL FULL", trip0:"TRIP 0.0", noAudio:"NO AUDIO", km:"km",
          hint:"<b>I</b> START/STOP &nbsp; <b>↑</b> THROTTLE (+SHIFT = PART) &nbsp; <b>↓</b> BRAKE &nbsp; <b>SPACE</b> HANDBRAKE<br><b>P R N D S L</b> GEAR &nbsp; <b>+ / −</b> MANUAL STEP &nbsp; <b>← →</b> SIGNAL / LANE &nbsp; <b>T</b> TRIP INFO &nbsp; <b>ESC</b> PAUSE<br><b>H</b> HORN &nbsp; <b>Z</b> HAZARD &nbsp; <b>V</b> LIGHTS &nbsp; <b>X</b> WIPERS &nbsp; <b>C</b> A/C &nbsp; <b>M</b> RADIO &nbsp; · CLICK ANYTHING IN THE CABIN" },
     th:{ settings:"ตั้งค่า", sound:"เสียง", vol:"ระดับเสียง", refuel:"เติมน้ำมัน", oil:"เติมน้ำมันเครื่อง", trip:"รีเซ็ตทริป", pause:"หยุดชั่วคราว", keys:"ปุ่มลัด",
-         pad:"จอยสัมผัส", traffic:"รถบนถนน", tune:"จูน", vmax:"ลิมิต 180", tcs:"กันลื่น TCS", paint:"สีรถ",
+         pad:"จอยสัมผัส", traffic:"รถบนถนน", tune:"จูน", vmax:"ลิมิต 180", tcs:"กันลื่น TCS", paint:"สีรถ", hood:"ห้องเครื่อง", hoodTitle:"ห้องเครื่อง · 1.3L TURBO",
          paints:["ขาว","เงิน","แดง","เหลือง","น้ำเงิน","คาร์บอน"],
          stages:["เดิม","สเตจ 1","สเตจ 2","สเตจ 3"], help:"วิธีเล่น", full:"เต็มจอ", hbrake:"เบรกมือ", ppause:"พัก", pstart:"สตาร์ท",
          pbrake:"เบรก", pgas:"คันเร่ง", fuelFull:"น้ำมันเต็มถัง", oilFull:"น้ำมันเครื่องเต็ม", trip0:"ทริป 0.0", noAudio:"ไม่มีเสียง", km:"กม.",
@@ -3464,6 +3478,226 @@ registerProcessor('engine-synth', EngineProc);`;
   });
   toggle("btnKeys",on=>hintEl.classList.toggle("hidden",!on));
   const fullBtn=$("btnFull");
+  const hoodBtn=$("btnHood"), hoodBayEl=$("hoodBay"), hoodCan=$("hoodCan"), hctx=hoodCan.getContext("2d"), hbBar=$("hbBar");
+  hctx.imageSmoothingEnabled=false;
+  ui.hoodOpen=false;
+  function setHoodBay(open){
+    ui.hoodOpen=open; hoodBayEl.classList.toggle("open",open); hoodBtn.classList.toggle("on",open);
+    if(open){ setMenu(false); click4(0.05); }
+  }
+  hoodBtn.addEventListener("click",()=>setHoodBay(!ui.hoodOpen));
+  $("hbClose").addEventListener("click",()=>setHoodBay(false));
+  // ---- Modular low-res Under-the-Hood Engine Bay renderer (320x200, future customization ready)
+  const bay={ beltPh:0, fanPh:0, fanSpd:0, turboPh:0, acPh:0, rock:0, rockV:0, lastComb:0, puffs:[] };
+  function drawHoodBay(now,dt){
+    if(!ui.hoodOpen) return;
+    const g=hctx, W=320, H=200;
+    const hr=(x,y,w,h,c)=>{ g.fillStyle=c; g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h)); };
+    const htxt=(s,x,y,sz,c,al="left",wt="bold")=>{ g.font=wt+" "+sz+"px Consolas,monospace"; g.fillStyle=c; g.textAlign=al; g.textBaseline="middle"; g.fillText(s,Math.round(x),Math.round(y)); };
+    const run=S.engine==="running", crk=S.engine==="cranking";
+    // live mechanical animation phases
+    bay.beltPh=(bay.beltPh+(S.rpm/60)*dt*2.4)%6.283185;
+    bay.turboPh=(bay.turboPh+(0.5+S.turbo*26)*dt*6.283185)%6.283185;
+    if(S.acClutch) bay.acPh=(bay.acPh+(S.rpm/60)*dt*2.6)%6.283185;
+    const fanTgt=S.radFan?1:0;
+    bay.fanSpd+=(fanTgt-bay.fanSpd)*clamp(dt*(fanTgt?2.5:0.85),0,1);
+    bay.fanPh=(bay.fanPh+bay.fanSpd*24*dt)%6.283185;
+    // engine mount torque rock + realistic idle vibration (rougher when cold/worn/cranking)
+    const dComb=S.comb-bay.lastComb; bay.lastComb=S.comb;
+    bay.rockV+=(clamp(dComb*0.04,-4,4)-bay.rock*140-bay.rockV*14)*dt;
+    bay.rock=clamp(bay.rock+bay.rockV*dt,-3.5,3.5);
+    const idleRough=(run&&S.rpm<1400)?(0.45+S.engineWear*0.8+(S.coolant<50?0.45:0)):0;
+    const vibX=crk?(Math.sin(now*0.055)*2.0):(run?(Math.sin(now*0.09)*idleRough+Math.sin(now*0.23)*0.18):0);
+    const vibY=crk?(Math.cos(now*0.062)*1.6):(run?(Math.cos(now*0.11)*idleRough*0.75+bay.rock*0.55):0);
+    // BOV air puffs & overheat steam particles
+    if(S.bovT>0.25 && Math.random()<dt*34) bay.puffs.push({x:214,y:126,vx:22+Math.random()*28,vy:-12-Math.random()*18,a:0.9,r:2,col:"220,242,255"});
+    if(S.overheat && Math.random()<dt*16) bay.puffs.push({x:100+Math.random()*120,y:152,vx:(Math.random()-0.5)*10,vy:-16-Math.random()*14,a:0.65,r:3,col:"235,240,248"});
+    for(let i=bay.puffs.length-1;i>=0;i--){ const p=bay.puffs[i]; p.x+=p.vx*dt; p.y+=p.vy*dt; p.r+=dt*6; p.a-=dt*1.9; if(p.a<=0) bay.puffs.splice(i,1); }
+
+    // 1. Engine bay chassis & body-colored fenders (matches ui.paint!)
+    const HP=HOOD_PAINTS[ui.paint||0]||HOOD_PAINTS[0], pc=HP.c;
+    const pCol=(m)=>"rgb("+clamp((pc[0]*m)|0,0,255)+","+clamp((pc[1]*m)|0,0,255)+","+clamp((pc[2]*m)|0,0,255)+")";
+    hr(0,0,W,H,"#090c12");
+    // dark under-bay floor & transmission tunnel shadow
+    hr(22,22,W-44,H-36,"#0d1118");
+    for(let y=26;y<H-18;y+=8) hr(26,y,W-52,1,"#121822");
+    // body-colored left & right fenders + front radiator core support + firewall lip
+    hr(0,0,24,H,pCol(0.75)); hr(22,0,3,H,pCol(1.05)); hr(25,0,2,H,"#05070b");
+    hr(W-24,0,24,H,pCol(0.75)); hr(W-25,0,3,H,pCol(1.05)); hr(W-27,0,2,H,"#05070b");
+    hr(0,0,W,20,"#141922"); hr(0,19,W,3,pCol(0.82)); hr(0,22,W,2,"#04060a");
+    hr(0,H-16,W,16,pCol(0.72)); hr(0,H-17,W,2,pCol(1.08)); hr(0,H-19,W,2,"#05070b");
+    // hood prop rod on right edge + latch in center front
+    g.strokeStyle="#78889e"; g.lineWidth=2; g.beginPath(); g.moveTo(W-16,H-12); g.lineTo(W-6,6); g.stroke();
+    hr(152,H-15,16,10,"#2a3240"); hr(156,H-13,8,6,"#12161e");
+
+    // 2. Strut towers (left & right) with 3 mounting studs
+    for(const sx of [42,278]){
+      g.beginPath(); g.arc(sx,46,18,0,Math.PI*2); g.fillStyle=pCol(0.62); g.fill(); g.strokeStyle=pCol(0.95); g.lineWidth=1; g.stroke();
+      g.beginPath(); g.arc(sx,46,10,0,Math.PI*2); g.fillStyle="#181e28"; g.fill();
+      g.beginPath(); g.arc(sx,46,4,0,Math.PI*2); g.fillStyle="#6c7c92"; g.fill();
+      for(let k=0;k<3;k++){ const a=k*2.094+0.5; hr(sx+Math.cos(a)*13-1,46+Math.sin(a)*13-1,2,2,"#c8d4e4"); }
+    }
+
+    // 3. Firewall components (RHD brake master cylinder, booster, wiper motor, fuse box, washer tank)
+    // Brake booster + master cylinder (right side = RHD driver side!)
+    g.beginPath(); g.arc(236,34,11,0,Math.PI*2); g.fillStyle="#1a202c"; g.fill(); g.strokeStyle="#384458"; g.stroke();
+    hr(230,30,12,9,"#9ea8b8"); hr(232,26,8,6,"#d6dce4"); hr(234,27,4,3,"#d8b24c"); // translucent brake fluid cup
+    // Wiper motor & wiring loom across firewall
+    hr(76,24,136,4,"#1c222e"); hr(80,25,128,1,"#323c4e");
+    // Fuse / relay box (left-rear)
+    hr(30,72,26,34,"#141922"); hr(32,74,22,30,"#1c2330"); hr(34,76,18,2,"#3a4860");
+    htxt("FUSE",43,89,6,"#7c8ea8","center");
+    // Windshield washer fluid bottle (blue cap)
+    hr(30,114,22,26,"#2c3848"); hr(32,116,18,22,"#86a8c8"); hr(32,124,18,14,"#3682c8");
+    g.beginPath(); g.arc(41,118,4,0,Math.PI*2); g.fillStyle="#2888e8"; g.fill();
+
+    // 4. 12V Battery (front-right corner) with live SoC magic-eye LED
+    hr(252,78,38,44,"#11151d"); hr(254,80,34,40,"#1c222e"); hr(254,80,34,3,"#364256");
+    hr(258,86,26,4,"#6e7a8c"); // hold-down bracket
+    hr(257,108,10,9,"#c8242c"); htxt("+",262,113,7,"#fff","center"); // positive red cover
+    hr(276,109,8,7,"#2a303c"); htxt("-",280,113,7,"#aeb8c8","center");
+    const socCol=S.battSoc>0.75?"#2bff6a":S.battSoc>0.45?"#ffb72b":"#ff3842";
+    g.beginPath(); g.arc(271,97,2.5,0,Math.PI*2); g.fillStyle=socCol; g.fill();
+    htxt("12V",271,103,5.5,"#8ea0b8","center");
+
+    // 5. Cold Air Intake & Filter (right side of engine; cone pod filter on Stage 2/3!)
+    if(ui.tune>=2){
+      // Stage 2/3 exposed racing pleated cone filter + polished aluminum intake pipe
+      const fCol=ui.tune===3?"#c82832":"#2874d8", fHi=ui.tune===3?"#ff5e68":"#5ca4ff";
+      hr(238,132,34,20,fCol);
+      for(let x=241;x<270;x+=4) hr(x,133,2,18,fHi);
+      hr(235,135,5,14,"#8e9eb4"); hr(271,134,3,16,"#5a6678");
+    } else {
+      // Stock / Stage 1 OEM black airbox
+      hr(238,128,38,26,"#141922"); hr(240,130,34,22,"#1f2734"); hr(242,133,30,2,"#344054");
+      htxt("AIR",257,142,6,"#6c7d96","center");
+    }
+    // Intake pipe from airbox/pod to turbo compressor inlet
+    g.strokeStyle=ui.tune>=2?"#9cb0c8":"#222936"; g.lineWidth=7; g.lineCap="round";
+    g.beginPath(); g.moveTo(238,142); g.lineTo(206,142); g.lineTo(196,128); g.stroke();
+    g.strokeStyle=ui.tune>=2?"#dce8f8":"#3c485c"; g.lineWidth=2;
+    g.beginPath(); g.moveTo(236,140); g.lineTo(206,140); g.stroke();
+    // Blue/red silicone couplers
+    hr(231,138,6,8,ui.tune>=2?"#2478e0":"#161c26");
+    hr(204,137,6,9,ui.tune>=2?"#2478e0":"#161c26");
+
+    // 6. Front Aluminum Radiator + Twin Electric Cooling Fans + Coolant Overflow Tank
+    hr(64,154,184,22,"#5a6678"); hr(66,156,180,18,"#242c38");
+    for(let x=68;x<244;x+=3) hr(x,157,1,16,"#445064"); // radiator core fins
+    hr(64,152,184,3,"#8fa0b6"); hr(64,176,184,3,"#364050"); // top/bottom end tanks
+    // pressurized radiator cap
+    g.beginPath(); g.arc(82,153,5,0,Math.PI*2); g.fillStyle="#aebcc8"; g.fill(); g.strokeStyle="#28303c"; g.stroke();
+    hr(79,152,6,2,"#e03038");
+    // Twin electric cooling fans (spin smoothly when S.radFan is ON!)
+    for(const fx of [118,188]){
+      g.beginPath(); g.arc(fx,165,11,0,Math.PI*2); g.fillStyle="#10151e"; g.fill(); g.strokeStyle="#384458"; g.stroke();
+      g.save(); g.translate(fx,165); g.rotate(bay.fanPh);
+      g.fillStyle=S.radFan?"#4e6078":"#323e50";
+      for(let b=0;b<5;b++){ g.rotate(Math.PI*2/5); g.fillRect(-1.5,-9.5,3,8); }
+      g.restore();
+      g.beginPath(); g.arc(fx,165,3,0,Math.PI*2); g.fillStyle="#5a687c"; g.fill();
+    }
+    // Translucent coolant overflow reservoir (left of radiator)
+    hr(56,128,16,24,"#445264"); hr(58,130,12,20,"#8aa0b4");
+    const cLvl=clamp(12-(S.overheat?4:0),4,14);
+    hr(58,150-cLvl,12,cLvl,S.overheat?"#ff7840":"#34c884");
+    hr(60,126,8,3,"#242c38");
+
+    // 7. 1.3L DOHC 16V TURBO ENGINE BLOCK + BELTS/PULLEYS + TURBO (vibrates & torques live!)
+    g.save();
+    g.translate(Math.round(vibX),Math.round(vibY));
+
+    // CVT Transmission case bolted to right side of block
+    hr(174,56,48,54,"#4e5868"); hr(176,58,44,48,"#687488");
+    for(let y=62;y<104;y+=6) hr(178,y,40,1,"#485262"); // cast ribs
+    htxt("CVT",198,82,7,"#2a3240","center");
+
+    // Serpentine belt + spinning pulleys on left side of block
+    const pC=[86,62], pA=[86,98], pW=[74,80]; // crank, A/C clutch, alternator
+    g.strokeStyle="#12161d"; g.lineWidth=4;
+    g.beginPath(); g.moveTo(86,56); g.lineTo(72,78); g.lineTo(86,104); g.lineTo(94,80); g.closePath(); g.stroke();
+    g.strokeStyle="#2c3442"; g.lineWidth=1; g.stroke();
+    const drawPulley=(px,py,r,ph,col)=>{
+      g.beginPath(); g.arc(px,py,r,0,Math.PI*2); g.fillStyle=col; g.fill(); g.strokeStyle="#94a4ba"; g.lineWidth=1; g.stroke();
+      g.save(); g.translate(px,py); g.rotate(ph);
+      g.strokeStyle="#10141c"; g.lineWidth=1.5;
+      g.beginPath(); g.moveTo(-r+2,0); g.lineTo(r-2,0); g.moveTo(0,-r+2); g.lineTo(0,r-2); g.stroke();
+      g.restore();
+      g.beginPath(); g.arc(px,py,2,0,Math.PI*2); g.fillStyle="#dce6f4"; g.fill();
+    };
+    // Alternator housing + copper winding hint
+    hr(64,72,16,16,"#6c788a"); hr(67,75,10,10,"#8c542e");
+    drawPulley(pC[0],pC[1],7,bay.beltPh,"#3c4656");
+    drawPulley(pW[0],pW[1],5.5,bay.beltPh*1.6,"#526074");
+    // A/C compressor clutch pulley (glows faint green dot when clutch engaged & spins!)
+    drawPulley(pA[0],pA[1],6.5,bay.acPh,S.acClutch?"#385446":"#2a3240");
+    if(S.acClutch){ g.beginPath(); g.arc(pA[0],pA[1],2,0,Math.PI*2); g.fillStyle="#34ff74"; g.fill(); }
+
+    // Engine cylinder head & ribbed DOHC valve cover (color upgrades with tune stage!)
+    const vcPals=[["#7e8a9c","#aab6c8","#465060"],["#3c485c","#60708a","#222a36"],["#1e5298","#3c7ed4","#123260"],["#a81e28","#df3844","#641016"]];
+    const vc=vcPals[ui.tune||0];
+    hr(94,48,84,56,"#2c3442"); // lower block shadow
+    hr(96,50,80,50,vc[2]); hr(98,52,76,46,vc[0]); hr(98,52,76,3,vc[1]);
+    // 4-cylinder ignition coil packs + wiring rail
+    for(let i=0;i<4;i++){
+      const cx=106+i*16;
+      hr(cx,58,10,12,"#161b24"); hr(cx+2,60,6,8,"#2c3648"); hr(cx+4,54,2,5,"#8a98ae");
+    }
+    hr(102,73,68,2,vc[1]);
+    htxt("DOHC 16V TURBO",136,84,6.5,"#e8f0fc","center");
+    // Oil filler cap (left) & yellow oil dipstick ring (front-right)
+    g.beginPath(); g.arc(107,89,6,0,Math.PI*2); g.fillStyle="#181e28"; g.fill(); g.strokeStyle="#7a8aa0"; g.stroke();
+    htxt("OIL",107,89,4.5,"#c4d0e0","center");
+    g.beginPath(); g.arc(170,96,4.5,0,Math.PI*2); g.strokeStyle="#f4c828"; g.lineWidth=2; g.stroke();
+
+    // Exhaust manifold (4 runners -> glows faint cherry-orange when hot/high boost!) + Turbocharger
+    const heatG=clamp((S.oilTemp-95)/40+(Math.max(0,S.map-1)*0.45),0,1);
+    const exCol="rgb("+((88+heatG*150)|0)+","+((74+heatG*40)|0)+","+((68-heatG*30)|0)+")";
+    for(let i=0;i<4;i++) hr(108+i*15,100,8,14,exCol);
+    hr(104,110,60,8,exCol);
+    // Turbocharger snail (bigger on Stage 2/3!)
+    const tRad=ui.tune>=2?13:10;
+    // hot turbine side
+    g.beginPath(); g.arc(140,122,tRad*0.85,0,Math.PI*2); g.fillStyle=exCol; g.fill();
+    // cold aluminum compressor housing + spinning impeller wheel glimpse
+    g.beginPath(); g.arc(156,122,tRad,0,Math.PI*2); g.fillStyle="#9aa8bc"; g.fill(); g.strokeStyle="#dce6f4"; g.lineWidth=1; g.stroke();
+    g.beginPath(); g.arc(156,122,tRad*0.52,0,Math.PI*2); g.fillStyle="#1c2430"; g.fill();
+    g.save(); g.translate(156,122); g.rotate(bay.turboPh);
+    g.strokeStyle="#c8dcf4"; g.lineWidth=1;
+    for(let b=0;b<6;b++){ g.rotate(Math.PI/3); g.beginPath(); g.moveTo(0,0); g.lineTo(tRad*0.48,0); g.stroke(); }
+    g.restore();
+    // Charge pipe + Blow-Off Valve (BOV)
+    g.strokeStyle="#8ea2ba"; g.lineWidth=5;
+    g.beginPath(); g.moveTo(166,122); g.lineTo(212,126); g.lineTo(212,150); g.stroke();
+    hr(206,120,10,9,ui.tune>=1?"#2880e0":"#68768a"); // BOV body
+    hr(208,118,6,3,"#dce6f4");
+
+    // Upper & lower rubber radiator coolant hoses
+    g.strokeStyle="#161b24"; g.lineWidth=5;
+    g.beginPath(); g.moveTo(100,102); g.quadraticCurveTo(86,126,90,153); g.stroke();
+    g.strokeStyle="#2e384a"; g.lineWidth=1; g.stroke();
+
+    g.restore(); // end vibrating engine assembly
+
+    // 8. Strut Tower Brace Bar (upgrades visually with ui.tune stage!)
+    if(ui.tune>=1){
+      const sbCol=ui.tune===3?"#e02834":ui.tune===2?"#2884e8":"#b8c6d8";
+      const sbHi=ui.tune===3?"#ff7078":ui.tune===2?"#78beff":"#eef6ff";
+      hr(42,42,236,6,sbCol); hr(42,42,236,2,sbHi);
+      hr(38,40,10,10,"#2a3444"); hr(272,40,10,10,"#2a3444");
+      htxt(ui.tune===3?"TINY TURBO RACING":"TINY TURBO",160,45,5,"#0a0e16","center");
+    }
+
+    // 9. BOV air puffs & overheat steam overlay
+    for(const p of bay.puffs){
+      g.fillStyle="rgba("+p.col+","+p.a.toFixed(2)+")";
+      g.fillRect(Math.round(p.x-p.r/2),Math.round(p.y-p.r/2),Math.max(2,Math.round(p.r)),Math.max(2,Math.round(p.r)));
+    }
+
+    // 10. Live bottom telemetry bar
+    const stg=tr("stages")[ui.tune], bVal=S.map-1;
+    hbBar.innerHTML="<span><b>"+stg+"</b> · "+(run?"<b>"+Math.round(S.rpm)+"</b> RPM":crk?"<b>CRANKING</b>":"OFF")+" · BOOST <b>"+(bVal>=0?"+":"")+bVal.toFixed(2)+"</b></span><span>COOL <b>"+Math.round(S.coolant)+"°C</b>"+(S.radFan?" [FAN]":"")+" · OIL <b>"+Math.round(S.oilLevel)+"%</b> · "+(S.acClutch?"<b>A/C ON</b>":"A/C OFF")+"</span>";
+  }
   fullBtn.addEventListener("click",()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen(); });
   document.addEventListener("fullscreenchange",()=>fullBtn.classList.toggle("on",!!document.fullscreenElement));
   function syncMenu(){
@@ -4744,7 +4978,7 @@ registerProcessor('engine-synth', EngineProc);`;
     if(k==="+"||k==="="||e.code==="NumpadAdd") sim.manualShift(1);
     if(k==="-"||k==="_"||e.code==="NumpadSubtract") sim.manualShift(-1);
     if(k==="i") sim.ignitionPress();
-    if(k==="escape") ui.paused=!ui.paused;
+    if(k==="escape"){ if(ui.hoodOpen) setHoodBay(false); else ui.paused=!ui.paused; }
     if(k==="t") ui.tripPage=(ui.tripPage+1)%TRIP_PAGES;
     if(k===" ") S.handbrake=true;
   },{passive:false});
@@ -4817,6 +5051,7 @@ registerProcessor('engine-synth', EngineProc);`;
     draw(now);
     drawRoad(now);
     drawCockpit(now,dt);
+    drawHoodBay(now,dt);
     updateMochi(dt);
     drawMochi();
     syncMenu();
