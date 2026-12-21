@@ -3854,7 +3854,7 @@ registerProcessor('engine-synth', EngineProc);`;
   ck.imageSmoothingEnabled=false;
   const CW=800, CH=450, DX=CX, FI=150*K;            // FI: fixed cabin focal length (the cabin does not zoom with speed)
   const CLX=DX-160, CLY=234;                         // instrument cluster position (drawn 1:1)
-  const WHEEL={cx:DX, cy:438, rx:264, ry:250};
+  const WHEEL={cx:DX-4, cy:432, rx:258, ry:244};
   const v4=Object.assign({lights:0,wipers:0,radio:0,rvol:0.6,ac:0,fan:1,temp:24,charm:0},
     (()=>{ try{ return JSON.parse(localStorage.getItem("mdc-v4")||"{}"); }catch(e){ return {}; } })());
   const save4=()=>{ try{ localStorage.setItem("mdc-v4",JSON.stringify({lights:v4.lights,wipers:v4.wipers,radio:v4.radio,rvol:v4.rvol,ac:v4.ac,fan:v4.fan,temp:v4.temp,charm:v4.charm})); }catch(e){} };
@@ -4354,65 +4354,88 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.restore();
   }
   function pillar(){
-    // Left A-pillar windscreen frame
-    ck.fillStyle=ic([18,24,36]); ck.beginPath(); ck.moveTo(0,0); ck.lineTo(8,0); ck.lineTo(14,220); ck.lineTo(0,236); ck.closePath(); ck.fill();
-    ck.strokeStyle=ic(RIM,0.75); ck.lineWidth=1; ck.beginPath(); ck.moveTo(8.5,0); ck.lineTo(14.5,220); ck.stroke();
+    // Left A-pillar windscreen frame with rounded corner fillet into dash
+    const lpg=ck.createLinearGradient(0,0,18,0);
+    lpg.addColorStop(0,ic([10,14,22])); lpg.addColorStop(0.65,ic([22,30,44])); lpg.addColorStop(1,ic([46,60,84]));
+    ck.fillStyle=lpg; ck.beginPath(); ck.moveTo(0,0); ck.lineTo(7,0); ck.lineTo(13,204); ck.quadraticCurveTo(15,220,30,224); ck.lineTo(0,236); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic([96,120,156],0.7); ck.lineWidth=1; ck.beginPath(); ck.moveTo(7.5,0); ck.lineTo(13.5,204); ck.quadraticCurveTo(15.5,220,30,224); ck.stroke();
+    // Parked dark wiper arm resting cleanly along bottom-left windshield (matches reference)
+    if(cab.wipDir===0){
+      ck.strokeStyle="#0a0e15"; ck.lineWidth=3.5; ck.lineCap="round";
+      ck.beginPath(); ck.moveTo(108,220); ck.quadraticCurveTo(210,213,340,210); ck.stroke();
+      ck.strokeStyle=ic([56,68,86],0.75); ck.lineWidth=1;
+      ck.beginPath(); ck.moveTo(114,218.5); ck.quadraticCurveTo(210,211.5,336,208.5); ck.stroke();
+      ck.lineCap="butt";
+    }
     // Right A-pillar windscreen frame (slanted JDM pillar)
-    const pg=ck.createLinearGradient(768,0,CW,0);
-    pg.addColorStop(0,ic([48,62,86])); pg.addColorStop(0.28,ic(DASH2)); pg.addColorStop(1,ic([12,17,26]));
-    ck.fillStyle=pg; ck.beginPath(); ck.moveTo(796,0); ck.lineTo(CW,0); ck.lineTo(CW,CH); ck.lineTo(754,CH); ck.lineTo(756,246); ck.lineTo(778,196); ck.closePath(); ck.fill();
-    ck.strokeStyle=ic(RIM,0.9); ck.lineWidth=1; ck.beginPath(); ck.moveTo(795.5,0); ck.lineTo(777.5,196); ck.lineTo(755.5,246); ck.stroke();
+    const pg=ck.createLinearGradient(766,0,CW,0);
+    pg.addColorStop(0,ic([56,72,98])); pg.addColorStop(0.24,ic([24,33,48])); pg.addColorStop(1,ic([10,14,22]));
+    ck.fillStyle=pg; ck.beginPath(); ck.moveTo(796,0); ck.lineTo(CW,0); ck.lineTo(CW,CH); ck.lineTo(752,CH); ck.lineTo(754,244); ck.lineTo(778,194); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic([108,134,174],0.85); ck.lineWidth=1; ck.beginPath(); ck.moveTo(795.5,0); ck.lineTo(777.5,194); ck.lineTo(753.5,244); ck.stroke();
   }
   function boostPod(){
-    // Sculpted A-pillar boost gauge pod (drawn above dash so pedestal & BOOST label sit cleanly on top)
-    const gx=764, gy=218, r=19;
-    ck.fillStyle="#0a0e16"; ck.beginPath(); ck.moveTo(gx-16,gy+14); ck.lineTo(gx+18,gy+14); ck.lineTo(gx+24,gy+34); ck.lineTo(gx-22,gy+34); ck.closePath(); ck.fill();
-    ck.strokeStyle=ic(RIM,0.75); ck.lineWidth=1; ck.stroke();
-    ck.beginPath(); ck.arc(gx+1,gy+2,r+4,0,Math.PI*2); ck.fillStyle="#05070b"; ck.fill();
+    // Sculpted A-pillar boost gauge pod with cast shadow onto dash
+    const gx=762, gy=214, r=20;
+    // cast shadow underneath pedestal onto dash
+    ck.fillStyle="rgba(3,5,9,.68)"; ck.beginPath(); ck.ellipse(gx-2,gy+33,26,7,0,0,Math.PI*2); ck.fill();
+    // sculpted angled pedestal mount
+    const pdg=ck.createLinearGradient(gx-20,gy+14,gx+20,gy+34);
+    pdg.addColorStop(0,ic([26,35,50])); pdg.addColorStop(0.5,ic([12,17,26])); pdg.addColorStop(1,ic([6,9,15]));
+    ck.fillStyle=pdg; ck.beginPath(); ck.moveTo(gx-16,gy+13); ck.lineTo(gx+18,gy+13); ck.lineTo(gx+23,gy+33); ck.lineTo(gx-22,gy+33); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic(RIM,0.65); ck.lineWidth=1; ck.stroke();
+    // outer housing + metallic bezel
+    ck.beginPath(); ck.arc(gx+1,gy+2,r+4,0,Math.PI*2); ck.fillStyle="#04060a"; ck.fill();
     const bg=ck.createLinearGradient(gx-r,gy-r,gx+r,gy+r);
-    bg.addColorStop(0,ic([106,126,158])); bg.addColorStop(0.45,ic([42,54,74])); bg.addColorStop(1,ic([14,19,28]));
+    bg.addColorStop(0,ic([122,146,184])); bg.addColorStop(0.4,ic([44,58,80])); bg.addColorStop(1,ic([12,17,26]));
     ck.beginPath(); ck.arc(gx,gy,r+2.5,0,Math.PI*2); ck.fillStyle=bg; ck.fill();
-    ck.beginPath(); ck.arc(gx,gy,r,0,Math.PI*2); ck.fillStyle="#060910"; ck.fill();
+    ck.beginPath(); ck.arc(gx,gy,r,0,Math.PI*2); ck.fillStyle="#05080f"; ck.fill();
     const on=S.ignition, bar=S.map-1, a0=Math.PI*0.78, a1=Math.PI*2.22, ang=a0+(clamp((bar+1)/2.2,0,1))*(a1-a0);
     for(let i=0;i<=12;i++){ const a=a0+i/12*(a1-a0), maj=i%3===0, r0=maj?r-6:r-3.5;
-      ck.strokeStyle=i>=9?(on?"#ff3842":"#4a1a1e"):(on?"#a8c4e4":"#344050"); ck.lineWidth=maj?1.3:0.9;
+      ck.strokeStyle=i>=9?(on?"#ff3842":"#4a1a1e"):(on?"#a8c8ec":"#344050"); ck.lineWidth=maj?1.3:0.9;
       ck.beginPath(); ck.moveTo(gx+Math.cos(a)*r0,gy+Math.sin(a)*r0); ck.lineTo(gx+Math.cos(a)*(r-1.5),gy+Math.sin(a)*(r-1.5)); ck.stroke(); }
-    if(on) cglow("#2ea3ff",5,()=>{ ck.beginPath(); ck.arc(gx,gy,r-2,a0,a1,false); ck.strokeStyle="rgba(46,163,255,.32)"; ck.lineWidth=1.2; ck.stroke(); });
+    if(on) cglow("#2ea3ff",5,()=>{ ck.beginPath(); ck.arc(gx,gy,r-2,a0,a1,false); ck.strokeStyle="rgba(46,163,255,.35)"; ck.lineWidth=1.2; ck.stroke(); });
     cglow(on?"#ff3840":"transparent",on?6:0,()=>{ ck.strokeStyle=on?"#ff3840":"#5a2226"; ck.lineWidth=1.8; ck.beginPath(); ck.moveTo(gx-Math.cos(ang)*3,gy-Math.sin(ang)*3); ck.lineTo(gx+Math.cos(ang)*(r-3.5),gy+Math.sin(ang)*(r-3.5)); ck.stroke(); });
-    ck.beginPath(); ck.arc(gx,gy,2.6,0,Math.PI*2); ck.fillStyle="#283242"; ck.fill(); ck.strokeStyle="#7a90b0"; ck.lineWidth=0.8; ck.stroke();
-    ck.beginPath(); ck.arc(gx,gy,r-1.5,Math.PI*1.08,Math.PI*1.48); ck.strokeStyle="rgba(195,225,255,.24)"; ck.lineWidth=1.2; ck.stroke();
-    ctx2("BOOST",gx,gy+r+9,6.5,on?"#d0e0f4":"#485466","center","bold");
+    ck.beginPath(); ck.arc(gx,gy,2.6,0,Math.PI*2); ck.fillStyle="#283242"; ck.fill(); ck.strokeStyle="#8aa4c8"; ck.lineWidth=0.8; ck.stroke();
+    ck.beginPath(); ck.arc(gx,gy,r-1.5,Math.PI*1.08,Math.PI*1.48); ck.strokeStyle="rgba(210,235,255,.3)"; ck.lineWidth=1.3; ck.stroke();
+    ctx2("BOOST",gx,gy+r+9,6.5,on?"#d8e6f8":"#485466","center","bold");
   }
   function dash(){
-    // Sculpted 90s JDM dark slate-blue molded dashboard + curved binnacle cowl
-    const dg=ck.createLinearGradient(0,220,0,CH);
-    dg.addColorStop(0,ic([56,74,104])); dg.addColorStop(0.08,ic(DASH)); dg.addColorStop(0.32,ic(DASH2)); dg.addColorStop(1,ic([12,17,26]));
+    // Sculpted 90s JDM dark slate-blue molded dashboard sloping gently in perspective toward the driver
+    const dg=ck.createLinearGradient(0,204,0,CH);
+    dg.addColorStop(0,ic([62,82,114])); dg.addColorStop(0.09,ic(DASH)); dg.addColorStop(0.30,ic(DASH2)); dg.addColorStop(1,ic([10,14,22]));
     ck.fillStyle=dg; ck.beginPath();
-    ck.moveTo(0,224); ck.lineTo(270,224);
-    ck.quadraticCurveTo(304,224,322,212); ck.quadraticCurveTo(340,204,368,204);
-    ck.lineTo(638,204); ck.quadraticCurveTo(668,204,686,216); ck.quadraticCurveTo(706,228,746,232);
+    ck.moveTo(0,224); ck.lineTo(272,219);
+    ck.quadraticCurveTo(304,218,322,208); ck.quadraticCurveTo(340,201,368,201);
+    ck.lineTo(638,201); ck.quadraticCurveTo(668,201,688,214); ck.quadraticCurveTo(708,226,746,232);
     ck.lineTo(CW,240); ck.lineTo(CW,CH); ck.lineTo(0,CH); ck.closePath(); ck.fill();
-    ck.save(); ck.clip(); ck.fillStyle=grain; ck.fillRect(0,200,CW,255); ck.restore();
-    // bright top bevel rim along windscreen base & binnacle brow
-    ck.strokeStyle=ic([108,134,174]); ck.lineWidth=1.5; ck.beginPath();
-    ck.moveTo(0,224.5); ck.lineTo(270,224.5);
-    ck.quadraticCurveTo(304,224.5,322,212.5); ck.quadraticCurveTo(340,204.5,368,204.5);
-    ck.lineTo(638,204.5); ck.quadraticCurveTo(668,204.5,686,216.5); ck.quadraticCurveTo(706,228.5,746,232.5);
-    ck.lineTo(CW,240.5); ck.stroke();
-    // secondary horizontal dash crease shelf on left
-    const shG=ck.createLinearGradient(0,225,0,252);
-    shG.addColorStop(0,ic([66,86,118])); shG.addColorStop(0.45,ic(DASH)); shG.addColorStop(1,ic([16,22,34]));
-    ck.fillStyle=shG; ck.beginPath(); ck.moveTo(0,226); ck.lineTo(298,226); ck.lineTo(282,250); ck.lineTo(0,250); ck.closePath(); ck.fill();
-    ck.strokeStyle=ic(RIM,0.65); ck.lineWidth=1; ck.beginPath(); ck.moveTo(0,250.5); ck.lineTo(282,250.5); ck.stroke();
-    // left corner side-window defroster vent (trapezoid louver)
-    ck.fillStyle="#070a10"; ck.beginPath(); ck.moveTo(12,248); ck.lineTo(24,233); ck.lineTo(68,233); ck.lineTo(58,248); ck.closePath(); ck.fill();
-    ck.strokeStyle=ic(RIM,0.7); ck.lineWidth=1; ck.stroke();
-    for(let i=1;i<=4;i++){ const t=i/5, y=233+15*t; ck.strokeStyle=ic([46,60,82]); ck.beginPath(); ck.moveTo(24-12*t+2,y); ck.lineTo(68-10*t-2,y); ck.stroke(); }
-    // right side passenger/driver corner AC vent below boost pod
-    crr(722,262,68,52,5); ck.fillStyle=ic([14,20,30]); ck.fill(); ck.strokeStyle=ic(RIM,0.6); ck.lineWidth=1; ck.stroke();
-    crr(727,267,58,42,3); ck.fillStyle="#05080d"; ck.fill();
-    for(let y=274;y<=302;y+=7) cr(730,y,52,2,ic([38,50,70]));
-    cr(754,274,6,28,ic([60,76,102]));
+    ck.save(); ck.clip(); ck.fillStyle=grain; ck.fillRect(0,198,CW,255); ck.restore();
+    // windshield base dark weatherstrip shadow
+    ck.strokeStyle="rgba(4,6,10,.88)"; ck.lineWidth=2.5; ck.beginPath();
+    ck.moveTo(0,223); ck.lineTo(272,218); ck.quadraticCurveTo(304,217,322,207); ck.stroke();
+    // crisp top bevel specular highlight along dash cowl & binnacle brow
+    ck.strokeStyle=ic([120,148,190],0.95); ck.lineWidth=1.5; ck.beginPath();
+    ck.moveTo(0,225); ck.lineTo(272,220);
+    ck.quadraticCurveTo(304,219,322,209); ck.quadraticCurveTo(340,202,368,202);
+    ck.lineTo(638,202); ck.quadraticCurveTo(668,202,688,215); ck.quadraticCurveTo(708,227,746,233);
+    ck.lineTo(CW,241); ck.stroke();
+    // sculpted upper left dash pad with smooth vertical shading & shadow crease above console
+    const shG=ck.createLinearGradient(0,220,0,252);
+    shG.addColorStop(0,ic([72,94,128])); shG.addColorStop(0.38,ic([40,54,78])); shG.addColorStop(0.85,ic([18,25,38])); shG.addColorStop(1,ic([8,12,19]));
+    ck.fillStyle=shG; ck.beginPath(); ck.moveTo(0,226); ck.lineTo(298,221); ck.lineTo(282,250); ck.lineTo(0,252); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic([104,130,168],0.65); ck.lineWidth=1; ck.beginPath(); ck.moveTo(0,250); ck.lineTo(282,248); ck.stroke();
+    ck.strokeStyle="rgba(4,6,10,.85)"; ck.lineWidth=2; ck.beginPath(); ck.moveTo(0,252); ck.lineTo(282,250); ck.stroke();
+    // left corner side-window defroster louver (perspective trapezoid)
+    ck.fillStyle="#06090f"; ck.beginPath(); ck.moveTo(10,247); ck.lineTo(22,232); ck.lineTo(66,231); ck.lineTo(56,246); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic(RIM,0.75); ck.lineWidth=1; ck.stroke();
+    for(let i=1;i<=4;i++){ const t=i/5, y=232+14*t; ck.strokeStyle=ic([48,64,88]); ck.beginPath(); ck.moveTo(22-12*t+2,y); ck.lineTo(66-10*t-2,y-1); ck.stroke(); }
+    // right side AC vent below boost pod (slanted slightly in perspective)
+    ck.save();
+    ck.fillStyle=ic([13,19,29]); ck.beginPath(); ck.moveTo(720,260); ck.lineTo(792,265); ck.lineTo(790,315); ck.lineTo(720,311); ck.closePath(); ck.fill();
+    ck.strokeStyle=ic(RIM,0.65); ck.lineWidth=1; ck.stroke();
+    ck.fillStyle="#05070c"; ck.beginPath(); ck.moveTo(725,265); ck.lineTo(786,269); ck.lineTo(784,309); ck.lineTo(725,306); ck.closePath(); ck.fill();
+    for(let i=0;i<5;i++){ const y=271+i*8; ck.strokeStyle=ic([42,56,78]); ck.lineWidth=2; ck.beginPath(); ck.moveTo(728,y); ck.lineTo(782,y+3); ck.stroke(); }
+    cr(753,272,6,28,ic([60,78,104]));
+    ck.restore();
     pod();
   }
   // ---- instrument pod: the cluster sits under a smoked lens, recessed in the molded binnacle
@@ -4463,50 +4486,57 @@ registerProcessor('engine-synth', EngineProc);`;
     podPath(lx0+1.5,ly0+1.5,lx1-1.5,ly1-1,18.5,4,13); ck.strokeStyle=ic([88,112,148],0.55); ck.lineWidth=1; ck.stroke();
   }
   function stalks(){
-    // Molded backlit LIGHT / AUTO switch box on the right of cluster (matches reference) + subtle WIPER switch on left
+    // Clean backlit LIGHT switch on right dash cheek (matches reference: no heavy box border) + subtle dark WIPER recess on left
     const wl=["OFF","INT","LO","HI"][v4.wipers], ll=["AUTO","OFF","LOW","HIGH"][v4.lights];
-    const wc=v4.wipers?"#6ec8ff":"#6c7d96", lc=["#ffb72b","#6c7d96","#2bff6a","#3b9bff"][v4.lights];
-    // Right LIGHT switch pod (cleanly inside right dash cheek, clear of wheel rim)
-    crr(688,318,38,40,6); ck.fillStyle=ic([12,17,26]); ck.fill(); ck.strokeStyle=ic(RIM,0.75); ck.lineWidth=1; ck.stroke();
-    ctx2("LIGHT",707,327,6.5,"#c2d2e8","center","bold");
+    const wc=v4.wipers?"#6ec8ff":"#4a5a72", lc=["#ffb72b","#64748c","#2bff6a","#3b9bff"][v4.lights];
+    // Right LIGHT backlit indicator directly on sculpted dash panel
+    crr(688,318,38,40,5); ck.fillStyle="rgba(6,10,16,.55)"; ck.fill();
+    ctx2("LIGHT",707,326,6.5,"#c4d4ea","center","bold");
     cglow(v4.lights!==1?lc:"transparent",v4.lights!==1?5:0,()=>{
       ck.strokeStyle=lc; ck.lineWidth=1.4;
-      ck.beginPath(); ck.arc(707,339,4.2,0,Math.PI*2); ck.stroke();
-      for(let a=0;a<6;a++){ const ag=a/6*Math.PI*2; ck.beginPath(); ck.moveTo(707+Math.cos(ag)*6,339+Math.sin(ag)*6); ck.lineTo(707+Math.cos(ag)*7.8,339+Math.sin(ag)*7.8); ck.stroke(); }
+      ck.beginPath(); ck.arc(707,338,4.2,0,Math.PI*2); ck.stroke();
+      for(let a=0;a<6;a++){ const ag=a/6*Math.PI*2; ck.beginPath(); ck.moveTo(707+Math.cos(ag)*6,338+Math.sin(ag)*6); ck.lineTo(707+Math.cos(ag)*7.8,338+Math.sin(ag)*7.8); ck.stroke(); }
     });
     ctx2(ll,707,351,6.5,lc,"center","bold");
-    // Left WIPER switch pod tucked neatly beside the left of the cluster
-    crr(282,318,38,40,6); ck.fillStyle=ic([12,17,26]); ck.fill(); ck.strokeStyle=ic(RIM,0.65); ck.lineWidth=1; ck.stroke();
-    ctx2("WIPER",301,327,6.5,"#a8b8cf","center","bold");
-    ck.strokeStyle=wc; ck.lineWidth=1.3; ck.beginPath(); ck.arc(301,342,6,Math.PI*1.15,Math.PI*1.85); ck.stroke();
-    ck.beginPath(); ck.moveTo(301,343); ck.lineTo(304,335); ck.stroke();
-    ctx2(wl,301,351,6.5,wc,"center","bold");
+    // Left WIPER subtle dark recessed switch (keeps left dash clean like reference while staying 100% clickable)
+    crr(282,320,36,36,5); ck.fillStyle="rgba(6,10,16,.48)"; ck.fill();
+    ctx2("WIPER",300,328,5.8,v4.wipers?"#a8c4e0":"#4e5e74","center","bold");
+    ck.strokeStyle=wc; ck.lineWidth=1.2; ck.beginPath(); ck.arc(300,341,5.5,Math.PI*1.15,Math.PI*1.85); ck.stroke();
+    ck.beginPath(); ck.moveTo(300,342); ck.lineTo(303,335); ck.stroke();
+    ctx2(wl,300,350,5.8,wc,"center","bold");
   }
   function wheel(){
     const W=WHEEL, t0=Math.PI*0.95, t1=Math.PI*2.05;
     const s=cab.steer*0.45;
-    // Lower sculpted wheel hub/spokes kept cleanly below the cluster bottom edge so every readout is 100% readable
     ck.save();
+    // Soft ambient cast shadow thrown by steering wheel onto dashboard & binnacle behind it
+    ck.save();
+    ck.shadowColor="rgba(0,0,0,.85)"; ck.shadowBlur=14; ck.shadowOffsetY=5;
+    ck.lineWidth=24; ck.strokeStyle="rgba(4,6,10,.65)";
+    ck.beginPath(); ck.ellipse(W.cx,W.cy+2,W.rx,W.ry,0,t0,t1); ck.stroke();
+    ck.restore();
+    // Lower sculpted spoke shoulders at far bottom corners (clear of all cluster digits)
     for(const sd of [-1,1]){
-      const bx=W.cx+sd*254, by=W.cy+2, hx=W.cx+sd*120, hy=CH+16;
-      const sg=ck.createLinearGradient(bx,by-10,bx,by+22);
-      sg.addColorStop(0,ic([62,76,98])); sg.addColorStop(0.45,ic([28,36,50])); sg.addColorStop(1,ic([10,14,22]));
+      const bx=W.cx+sd*246, by=W.cy+4, hx=W.cx+sd*136, hy=CH+14;
+      const sg=ck.createLinearGradient(bx,by-12,bx,by+18);
+      sg.addColorStop(0,ic([66,80,104])); sg.addColorStop(0.45,ic([26,34,48])); sg.addColorStop(1,ic([8,11,18]));
       ck.fillStyle=sg; ck.beginPath();
-      ck.moveTo(bx,by-10); ck.lineTo(hx,hy-22); ck.lineTo(hx,hy+10); ck.lineTo(bx,by+16); ck.closePath(); ck.fill();
+      ck.moveTo(bx,by-10); ck.lineTo(hx,hy-20); ck.lineTo(hx,hy+12); ck.lineTo(bx,by+16); ck.closePath(); ck.fill();
     }
-    // Thick 3D leather-wrapped wheel rim with sculpted bevel highlights
-    ck.lineWidth=25; ck.strokeStyle="#06080c"; ck.beginPath(); ck.ellipse(W.cx,W.cy+2,W.rx,W.ry,0,t0,t1); ck.stroke();
-    ck.lineWidth=21; ck.strokeStyle=ic([26,33,44]); ck.beginPath(); ck.ellipse(W.cx,W.cy,W.rx,W.ry,0,t0,t1); ck.stroke();
-    ck.lineWidth=13; ck.strokeStyle=ic([36,45,60]); ck.beginPath(); ck.ellipse(W.cx,W.cy-1,W.rx-1,W.ry-1,0,t0,t1); ck.stroke();
-    // crisp top specular leather highlight
-    ck.lineWidth=3.5; ck.strokeStyle=ic([84,102,130],0.85); ck.beginPath(); ck.ellipse(W.cx,W.cy-3,W.rx-3,W.ry-5,0,Math.PI*1.12,Math.PI*1.88); ck.stroke();
-    // inner dark contour shadow
-    ck.lineWidth=3; ck.strokeStyle="#090c12"; ck.beginPath(); ck.ellipse(W.cx,W.cy+1,W.rx-9.5,W.ry-9.5,0,t0,t1); ck.stroke();
-    // perforated grip accents + bold red 12-o'clock center stripe turning with steering
+    // Thick cylindrical 3D leather-wrapped rim with glossy cool specular highlight (matches reference)
+    ck.lineWidth=26; ck.strokeStyle="#05070b"; ck.beginPath(); ck.ellipse(W.cx,W.cy+1,W.rx,W.ry,0,t0,t1); ck.stroke();
+    ck.lineWidth=22; ck.strokeStyle=ic([24,31,42]); ck.beginPath(); ck.ellipse(W.cx,W.cy,W.rx,W.ry,0,t0,t1); ck.stroke();
+    ck.lineWidth=14; ck.strokeStyle=ic([38,48,64]); ck.beginPath(); ck.ellipse(W.cx,W.cy-1.5,W.rx-1,W.ry-1.5,0,t0,t1); ck.stroke();
+    // bright top-edge leather sheen
+    ck.lineWidth=5; ck.strokeStyle=ic([78,96,124],0.82); ck.beginPath(); ck.ellipse(W.cx,W.cy-4,W.rx-2,W.ry-4.5,0,Math.PI*1.08,Math.PI*1.92); ck.stroke();
+    ck.lineWidth=1.8; ck.strokeStyle=ic([128,154,192],0.7); ck.beginPath(); ck.ellipse(W.cx,W.cy-5.5,W.rx-2,W.ry-6,0,Math.PI*1.16,Math.PI*1.84); ck.stroke();
+    // deep inner rim underside shadow
+    ck.lineWidth=4; ck.strokeStyle="#070a10"; ck.beginPath(); ck.ellipse(W.cx,W.cy+2,W.rx-9.5,W.ry-9.5,0,t0,t1); ck.stroke();
+    // subtle stitched grip zones + bold red 12-o'clock center stripe turning with steering
     const seg=(t,len,col,w)=>{ ck.lineWidth=w; ck.strokeStyle=col; ck.beginPath(); ck.ellipse(W.cx,W.cy,W.rx,W.ry,0,t-len,t+len); ck.stroke(); };
-    for(const o of [-0.58,0.58]){ seg(-Math.PI/2+o+s,0.17,ic([16,20,28]),21); seg(-Math.PI/2+o+s,0.17,ic([52,64,84]),2); }
-    seg(-Math.PI/2+s,0.028,"#d9262e",21);
-    seg(-Math.PI/2+s,0.024,"#ff5a60",4);
+    for(const o of [-0.58,0.58]){ seg(-Math.PI/2+o+s,0.17,ic([16,21,30]),22); seg(-Math.PI/2+o+s,0.17,ic([62,76,98]),2); }
+    seg(-Math.PI/2+s,0.028,"#dc242c",22);
+    seg(-Math.PI/2+s,0.024,"#ff6a70",4.5);
     ck.restore();
   }
   function keySlot(){
@@ -4529,14 +4559,22 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   function consoleUnit(now){
     const on=S.ignition;
-    // Sleek molded center console housing (matches reference image layout & slate-blue bevels)
-    crr(8,256,256,196,12);
-    const cg=ck.createLinearGradient(8,256,8,CH);
-    cg.addColorStop(0,ic([40,54,78])); cg.addColorStop(0.12,ic(PANEL)); cg.addColorStop(1,ic([10,14,22]));
+    // Sleek perspective-slanted molded center console housing (angles gently inward at top like reference)
+    ck.save();
+    ck.beginPath();
+    ck.moveTo(22,256); ck.lineTo(254,255); ck.quadraticCurveTo(266,255,266,268);
+    ck.lineTo(258,CH+4); ck.lineTo(4,CH+4); ck.lineTo(12,268); ck.quadraticCurveTo(13,256,22,256); ck.closePath();
+    const cg=ck.createLinearGradient(12,255,12,CH);
+    cg.addColorStop(0,ic([48,64,92])); cg.addColorStop(0.10,ic(PANEL)); cg.addColorStop(0.85,ic([12,17,26])); cg.addColorStop(1,ic([7,10,16]));
     ck.fillStyle=cg; ck.fill();
-    ck.save(); ck.clip(); ck.fillStyle=grain; ck.fillRect(8,256,256,196); ck.restore();
-    crr(8,256,256,196,12); ck.strokeStyle=ic(RIM,0.85); ck.lineWidth=1.2; ck.stroke();
-    crr(12,260,248,188,9); ck.strokeStyle="#080b12"; ck.lineWidth=1.5; ck.stroke();
+    ck.save(); ck.clip(); ck.fillStyle=grain; ck.fillRect(0,254,270,200); ck.restore();
+    ck.strokeStyle=ic([104,130,170],0.85); ck.lineWidth=1.2; ck.stroke();
+    // deep inner bevel border
+    ck.beginPath();
+    ck.moveTo(25,260); ck.lineTo(251,259); ck.quadraticCurveTo(260,259,260,269);
+    ck.lineTo(253,CH+2); ck.lineTo(10,CH+2); ck.lineTo(16,269); ck.quadraticCurveTo(17,260,25,260); ck.closePath();
+    ck.strokeStyle="#06090f"; ck.lineWidth=1.8; ck.stroke();
+    ck.restore();
 
     // Row 1: Twin A/C Vents + Red Hazard Button (y: 264..294)
     for(const vx of [24,162]){
@@ -4588,15 +4626,19 @@ registerProcessor('engine-synth', EngineProc);`;
     tk.addColorStop(0,ic([66,84,112])); tk.addColorStop(1,ic([16,22,32]));
     ck.beginPath(); ck.arc(dx,dy,13.5,0,Math.PI*2); ck.fillStyle=tk; ck.fill(); ck.strokeStyle=ic([96,120,156]); ck.stroke();
     const ta=Math.PI*(0.75+(v4.temp-18)/10*1.5); cr(dx+Math.cos(ta)*9-1.5,dy+Math.sin(ta)*9-1.5,3,3,"#eef4ff");
-    // A/C & FAN buttons + fan speed bars
+    // A/C & FAN buttons + green cabin recirculate icon + fan speed bars
     crr(74,358,42,17,3);
-    ck.fillStyle=v4.ac&&on?"#188c42":"#0e141e"; ck.fill();
-    ck.strokeStyle=v4.ac&&on?"#42ff82":ic(RIM,0.6); ck.lineWidth=1.1; ck.stroke();
+    ck.fillStyle=v4.ac&&on?"#189848":"#0e141e"; ck.fill();
+    ck.strokeStyle=v4.ac&&on?"#48ff8a":ic(RIM,0.6); ck.lineWidth=1.1; ck.stroke();
     ctx2("A/C",95,367,8,v4.ac&&on?"#ffffff":"#64748c","center","bold");
-    crr(122,358,42,17,3);
+    crr(122,358,36,17,3);
     ck.fillStyle="#0e141e"; ck.fill(); ck.strokeStyle=ic(RIM,0.6); ck.stroke();
-    ctx2("FAN",143,367,8,on&&v4.fan?"#ffb72b":"#64748c","center","bold");
-    for(let i=0;i<4;i++) cr(172+i*9,372-i*3,6,4+i*3,on&&i<v4.fan?"#ffb72b":ic([28,38,54]));
+    ctx2("FAN",140,367,8,on&&v4.fan?"#ffb72b":"#64748c","center","bold");
+    // tiny green car-recirculation silhouette icon (matches reference image)
+    const rcCol=v4.ac&&on?"#34e070":"#3a485c";
+    ck.strokeStyle=rcCol; ck.lineWidth=1.1;
+    ck.beginPath(); ck.moveTo(163,371); ck.lineTo(165,366); ck.lineTo(171,366); ck.lineTo(174,369); ck.lineTo(176,371); ck.closePath(); ck.stroke();
+    for(let i=0;i<4;i++) cr(182+i*8,372-i*3,5,4+i*3,on&&i<v4.fan?"#ffb72b":ic([28,38,54]));
     // SET / IN digital temperature bar
     crr(74,380,170,20,3); ck.fillStyle=on?"#051218":"#060a10"; ck.fill();
     if(on){
