@@ -30,6 +30,9 @@ On a phone held upright, v4 zooms into the driver's side so the cluster stays re
 
 **Play v5:** https://thikander.github.io/tiny-turbo/v5/
 
+- **Steering:** hold `←` / `→` (`◀` / `▶` on the pad) to steer freely. The car stops at the edge of the road. `Q` / `E` are the turn signals.
+- **Radio:** `M` or the radio display tunes real Thai stations live, plus the three built-in ones that work offline. Click the left or right half of the display for the previous or next station; the six buttons under it are presets. Streams come from the stations themselves and are listed by [Radio Browser](https://www.radio-browser.info/), so one can go off air.
+
 The v4 cabin redrawn as pixel art, with a curved tachometer, textured roads and tree sprites. The keys are the same as v4. Every control moves when you use it: the key turns through OFF, ON and START, the lever slides along the P R N D S L gate, the stalks tilt and twist, and the knobs and sliders follow their settings.
 
 **HOOD** in settings opens the engine bay (the car must be stopped). The engine rocks on its mounts, the belt, throttle and turbo follow the revs, and the bay takes the car's paint colour and the time of day. `Z` or a tap zooms in.

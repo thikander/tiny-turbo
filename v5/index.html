@@ -1285,7 +1285,7 @@ registerProcessor('engine-synth', EngineProc);`;
     {id:"blue",  c:[34,90,196],   spec:0.48},
     {id:"carbon",c:[44,48,56],    spec:0.36, carbon:true}
   ];
-  const road={ pos:0, k:0, heading:0, camX:-1.8, latV:0, latA:0, lane:0, laneT:0, bump:0, bumpKick:false,
+  const road={ pos:0, k:0, heading:0, camX:-1.8, latV:0, latA:0, lane:0, steer:0, yaw:0, edgeD:0, sigT:0, sigOff:0, sigLane:-1, sigAuto:false, bump:0, bumpKick:false,
     pitch:0, pitchV:0, roll:0, rollV:0, heave:0, wall:0, backfire:0,
     w4:[{z:0,vz:0},{z:0,vz:0},{z:0,vz:0},{z:0,vz:0}], wQ:[],
     accF:0, lastV:0, rain:0, wet:0, tunnel:0, biome:"field", flash:0,
@@ -1476,6 +1476,7 @@ registerProcessor('engine-synth', EngineProc);`;
     sg.palT=ui.frameNo; return p;
   }
 
+  const ROAD_LIM=2.62;   // how far the middle of the car may go from the centre line (the tarmac ends at 3.6 m)
   function updateRoad(dt){
     const v=S.v, kmh=v*3.6;
     road.pos+=v*dt;
@@ -1498,21 +1499,27 @@ registerProcessor('engine-synth', EngineProc);`;
       onSimEvent({type:"thunder"});
     }
     if(road.thunder>0){ road.thunder-=dt; if(road.thunder<=0){ road.thunder=0; audio.event({type:"thunder",amt:0.5+Math.random()*0.5}); } }
-    // lane change with the signal (left-hand traffic: home lane is the left one)
-    let want=-1;
-    if(kmh>8){
-      want=ui.right&&road.lane===0?1:ui.left&&road.lane===1?0:-1;
-      if(want>=0){ road.laneT+=dt; if(road.laneT>0.6){ road.lane=want; road.laneT=0; road.changing=true; } } else road.laneT=0;
-    }
-    const tx=road.lane?1.8:-1.8;
-    // smooth lateral motion like a real lane change: about 3 s, max ~0.22 g sideways, slower at low speed
-    const sp=clamp(Math.abs(kmh)/30,0,1), w0=2.2*sp;
-    const latA=clamp((tx-road.camX)*w0*w0-(2*w0+(sp<0.05?0.6:0))*road.latV,-2.2,2.2);
+    // live steering: hold left / right to move across the road, let go to run straight. The car follows bends by itself
+    // and the wheel is stopped at the road edge, so it can never leave the tarmac.
+    const inp=(keys.has("arrowright")?1:0)-(keys.has("arrowleft")?1:0), av=Math.abs(v);
+    road.steer+=clamp(inp-road.steer,-dt*(inp?3:4.5),dt*(inp?3:4.5));
+    const side=road.steer*Math.sign(v||1), room=Math.max(0,ROAD_LIM-Math.sign(side)*road.camX);
+    const vT=Math.sign(side)*Math.min(Math.abs(side)*Math.min(av*0.17,3.2),room*3.2);
+    const latA=clamp((vT-road.latV)*7,-4.8,4.8)*(1-0.25*road.wet);
     road.latA=latA; road.latV+=latA*dt; road.camX+=road.latV*dt;
-    if(road.changing && Math.abs(tx-road.camX)<0.05){
-      road.changing=false;                       // lane change done: self-cancel the indicator
-      if(road.lane===1) ui.right=false; else ui.left=false;
-    }
+    if(Math.abs(road.camX)>ROAD_LIM){ road.camX=Math.sign(road.camX)*ROAD_LIM; if(road.latV*road.camX>0) road.latV=0; }
+    road.yaw+=(clamp(road.latV/Math.max(av,7),-0.16,0.16)*0.55-road.yaw)*clamp(dt*7,0,1);
+    if(road.camX>0.25) road.lane=1; else if(road.camX<-0.25) road.lane=0;
+    // wheels on the edge line: a rumble every couple of metres
+    if(Math.abs(road.camX)>ROAD_LIM-0.14&&av>4){ road.edgeD+=av*dt; if(road.edgeD>1.6){ road.edgeD=0; road.bump=Math.max(road.bump,0.5); audio.event({type:"wheelBump",amt:0.16,rear:false}); } }
+    // signals: Q / E by hand, or on their own while steering into the other lane; they cancel once the car is there
+    const toR=inp>0&&road.lane===0, toL=inp<0&&road.lane===1;
+    road.sigT=toR||toL?road.sigT+dt:0;
+    if(road.sigT>0.22&&av>2&&!ui.left&&!ui.right){ ui.right=toR; ui.left=toL; road.sigLane=road.lane; road.sigAuto=true; }
+    if(ui.left||ui.right){ if(road.sigLane<0) road.sigLane=road.lane;
+      road.sigOff=inp===0&&(road.lane!==road.sigLane||road.sigAuto)?road.sigOff+dt:0;
+      if(road.sigOff>0.6){ ui.left=ui.right=false; } }
+    if(!ui.left&&!ui.right){ road.sigLane=-1; road.sigAuto=false; road.sigOff=0; }
     // Phase 1.3: 4-wheel independent suspension (FL, FR, RL, RR) with wheelbase delay & live cockpit heave/pitch/roll
     const ay=road.k*v*v+latA;
     S.latG=ay; S.wet=road.wet;
@@ -2623,7 +2630,7 @@ registerProcessor('engine-synth', EngineProc);`;
     if(S.engine==="cranking"||S.limiter) shake=((now/45)|0)%2;
     else if(road.bump>0.35) shake=1;
     CAM.f=(150-Math.min(200,kmh)*0.16)*K;
-    CAM.s=road.pos; at(CAM.s,TMP); CAM.X=TMP.X; CAM.Y=TMP.Y; CAM.th=TMP.th; CAM.g=TMP.g;
+    CAM.s=road.pos; at(CAM.s,TMP); CAM.X=TMP.X; CAM.Y=TMP.Y; CAM.th=TMP.th+road.yaw; CAM.g=TMP.g;
     CAM.h=CAM_H+road.heave+shake*0.02;
     CAM.lat=road.camX;
     CAM.hy=HZ+shake*K+road.pitch*CAM.f;
@@ -2783,7 +2790,7 @@ registerProcessor('engine-synth', EngineProc);`;
     road.cars=[]; road.spawnT=3; ui.runKm=0;
     S.v=0; S.vw=0; S.ax=0; S.slip=0; S.skid=0; S.tcs=0; S.abs=0; S.lock=false; S.pedal=0; S.brake=0;
     if(S.engine==="running"){ S.w=S.P.idle*Math.PI/30; S.rpm=S.P.idle; }
-    road.camX=road.lane?1.8:-1.8; road.latV=0; road.latA=0; road.changing=false;
+    road.camX=road.lane?1.8:-1.8; road.latV=0; road.latA=0; road.steer=0; road.yaw=0; ui.left=ui.right=false;
     road.pitch=0; road.pitchV=0; road.roll=0; road.rollV=0; road.heave=0; road.wQ.length=0;
     for(const w of road.w4){ w.z=0; w.vz=0; }
     keys.clear();
@@ -3445,13 +3452,13 @@ registerProcessor('engine-synth', EngineProc);`;
          paints:["WHITE","SILVER","RED","YELLOW","BLUE","CARBON"],
          stages:["STOCK","STAGE 1","STAGE 2","STAGE 3"], help:"HELP", full:"FULL", hbrake:"HAND<br>BRAKE", ppause:"PAUSE", pstart:"START",
          pbrake:"BRAKE", pgas:"GAS", fuelFull:"FUEL FULL", oilFull:"OIL FULL", trip0:"TRIP 0.0", noAudio:"NO AUDIO", km:"km",
-         hint:"<b>I</b> START/STOP &nbsp; <b>↑</b> THROTTLE (+SHIFT = PART) &nbsp; <b>↓</b> BRAKE &nbsp; <b>SPACE</b> HANDBRAKE<br><b>P R N D S L</b> GEAR &nbsp; <b>+ / −</b> MANUAL STEP &nbsp; <b>← →</b> SIGNAL / LANE &nbsp; <b>T</b> TRIP INFO &nbsp; <b>ESC</b> PAUSE<br><b>H</b> HORN &nbsp; <b>Z</b> HAZARD &nbsp; <b>V</b> LIGHTS &nbsp; <b>X</b> WIPERS &nbsp; <b>C</b> A/C &nbsp; <b>M</b> RADIO &nbsp; · CLICK ANYTHING IN THE CABIN" },
+         hint:"<b>I</b> START/STOP &nbsp; <b>↑</b> THROTTLE (+SHIFT = PART) &nbsp; <b>↓</b> BRAKE &nbsp; <b>SPACE</b> HANDBRAKE<br><b>P R N D S L</b> GEAR &nbsp; <b>+ / −</b> MANUAL STEP &nbsp; <b>← →</b> STEER &nbsp; <b>Q E</b> SIGNAL &nbsp; <b>T</b> TRIP INFO &nbsp; <b>ESC</b> PAUSE<br><b>H</b> HORN &nbsp; <b>Z</b> HAZARD &nbsp; <b>V</b> LIGHTS &nbsp; <b>X</b> WIPERS &nbsp; <b>C</b> A/C &nbsp; <b>M</b> RADIO &nbsp; · CLICK ANYTHING IN THE CABIN" },
     th:{ settings:"ตั้งค่า", sound:"เสียง", vol:"ระดับเสียง", refuel:"เติมน้ำมัน", oil:"เติมน้ำมันเครื่อง", trip:"รีเซ็ตทริป", pause:"หยุดชั่วคราว", keys:"ปุ่มลัด",
          pad:"จอยสัมผัส", traffic:"รถบนถนน", tune:"จูน", vmax:"ลิมิต 180", tcs:"กันลื่น TCS", paint:"สีรถ", hood:"ห้องเครื่อง", hoodTitle:"ห้องเครื่อง · 1.3L TURBO",
          paints:["ขาว","เงิน","แดง","เหลือง","น้ำเงิน","คาร์บอน"],
          stages:["เดิม","สเตจ 1","สเตจ 2","สเตจ 3"], help:"วิธีเล่น", full:"เต็มจอ", hbrake:"เบรกมือ", ppause:"พัก", pstart:"สตาร์ท",
          pbrake:"เบรก", pgas:"คันเร่ง", fuelFull:"น้ำมันเต็มถัง", oilFull:"น้ำมันเครื่องเต็ม", trip0:"ทริป 0.0", noAudio:"ไม่มีเสียง", km:"กม.",
-         hint:"<b>I</b> สตาร์ท/ดับเครื่อง &nbsp; <b>↑</b> คันเร่ง (+SHIFT = เบาๆ) &nbsp; <b>↓</b> เบรก &nbsp; <b>SPACE</b> เบรกมือ<br><b>P R N D S L</b> เกียร์ &nbsp; <b>+ / −</b> เปลี่ยนสเต็ปเอง &nbsp; <b>← →</b> ไฟเลี้ยว/เปลี่ยนเลน &nbsp; <b>T</b> ข้อมูลทริป &nbsp; <b>ESC</b> หยุดชั่วคราว<br><b>H</b> แตร &nbsp; <b>Z</b> ไฟฉุกเฉิน &nbsp; <b>V</b> ไฟหน้า &nbsp; <b>X</b> ที่ปัดน้ำฝน &nbsp; <b>C</b> แอร์ &nbsp; <b>M</b> วิทยุ &nbsp; · คลิกของในห้องโดยสารได้" }
+         hint:"<b>I</b> สตาร์ท/ดับเครื่อง &nbsp; <b>↑</b> คันเร่ง (+SHIFT = เบาๆ) &nbsp; <b>↓</b> เบรก &nbsp; <b>SPACE</b> เบรกมือ<br><b>P R N D S L</b> เกียร์ &nbsp; <b>+ / −</b> เปลี่ยนสเต็ปเอง &nbsp; <b>← →</b> เลี้ยว &nbsp; <b>Q E</b> ไฟเลี้ยว &nbsp; <b>T</b> ข้อมูลทริป &nbsp; <b>ESC</b> หยุดชั่วคราว<br><b>H</b> แตร &nbsp; <b>Z</b> ไฟฉุกเฉิน &nbsp; <b>V</b> ไฟหน้า &nbsp; <b>X</b> ที่ปัดน้ำฝน &nbsp; <b>C</b> แอร์ &nbsp; <b>M</b> วิทยุ &nbsp; · คลิกของในห้องโดยสารได้" }
   };
   const tr=k=>(UI_TXT[ui.lang]||UI_TXT.en)[k];
   function applyUiLang(){
@@ -3924,7 +3931,7 @@ registerProcessor('engine-synth', EngineProc);`;
         ["Press ",KC("I")," to start the engine, then wait for the idle to settle."],
         ["To leave Park, hold ",KC("↓")," brake, then tap ",KC("D"),". Like a real car, it won't shift without the brake."],
         ["Hold ",KC("↑")," to drive. ",KC("Shift"),"+",KC("↑")," gives gentle throttle."],
-        [KC("←"),KC("→")," signal and change lane. ",KC("S")," sport mode, ",KC("+"),KC("−")," manual steps."],
+        ["Hold ",KC("←"),KC("→")," to steer. ",KC("Q"),KC("E")," signals. ",KC("S")," sport mode, ",KC("+"),KC("−")," manual steps."],
         ["Cars ahead show only their tail lights. Dodge them with ",KC("←"),KC("→"),". Hit one and the run ends."]
       ],
       touch:[
@@ -3932,7 +3939,7 @@ registerProcessor('engine-synth', EngineProc);`;
         ["Tap ",KC("START")," to start the engine, then wait for the idle to settle."],
         ["To leave Park, hold ",KC("B")," brake, then tap ",KC("D"),". Like a real car, it won't shift without the brake."],
         ["Hold ",KC("A")," to drive. Let go to coast, hold ",KC("B")," to stop."],
-        [KC("◀"),KC("▶")," signal and change lane. ",KC("▲"),KC("▼")," manual steps in D or S."],
+        ["Hold ",KC("◀"),KC("▶")," to steer. ",KC("▲"),KC("▼")," manual steps in D or S."],
         ["Cars ahead show only their tail lights. Dodge them with ",KC("◀"),KC("▶"),". Hit one and the run ends."]
       ]
     },
@@ -3942,7 +3949,7 @@ registerProcessor('engine-synth', EngineProc);`;
         ["กด ",KC("I")," เพื่อสตาร์ทเครื่อง แล้วรอให้รอบเดินเบานิ่งก่อน"],
         ["จะออกจากเกียร์ P ต้องกด ",KC("↓")," เบรกค้างไว้ แล้วกด ",KC("D")," เหมือนรถจริง ไม่เหยียบเบรกจะเข้าเกียร์ไม่ได้"],
         ["กด ",KC("↑")," ค้างไว้เพื่อเร่ง หรือ ",KC("Shift"),"+",KC("↑")," เพื่อเร่งเบาๆ"],
-        [KC("←"),KC("→")," ไฟเลี้ยวและเปลี่ยนเลน ",KC("S")," โหมดสปอร์ต ",KC("+"),KC("−")," เปลี่ยนสเต็ปเอง"],
+        ["กดค้าง ",KC("←"),KC("→")," เพื่อเลี้ยว ",KC("Q"),KC("E")," ไฟเลี้ยว ",KC("S")," โหมดสปอร์ต ",KC("+"),KC("−")," เปลี่ยนสเต็ปเอง"],
         ["รถคันหน้าจะเห็นแค่ไฟท้าย หลบด้วย ",KC("←"),KC("→")," ถ้าชนเมื่อไหร่ รอบนั้นจบทันที"]
       ],
       touch:[
@@ -3950,7 +3957,7 @@ registerProcessor('engine-synth', EngineProc);`;
         ["แตะ ",KC("START")," เพื่อสตาร์ทเครื่อง แล้วรอให้รอบเดินเบานิ่งก่อน"],
         ["จะออกจากเกียร์ P ต้องกด ",KC("B")," เบรกค้างไว้ แล้วแตะ ",KC("D")," เหมือนรถจริง ไม่เหยียบเบรกจะเข้าเกียร์ไม่ได้"],
         ["กด ",KC("A")," ค้างไว้เพื่อเร่ง ปล่อยให้รถไหลไปเอง กด ",KC("B")," ค้างไว้เพื่อหยุด"],
-        [KC("◀"),KC("▶")," ไฟเลี้ยวและเปลี่ยนเลน ",KC("▲"),KC("▼")," เปลี่ยนสเต็ปเองในเกียร์ D หรือ S"],
+        ["กดค้าง ",KC("◀"),KC("▶")," เพื่อเลี้ยว ",KC("▲"),KC("▼")," เปลี่ยนสเต็ปเองในเกียร์ D หรือ S"],
         ["รถคันหน้าจะเห็นแค่ไฟท้าย หลบด้วย ",KC("◀"),KC("▶")," ถ้าชนเมื่อไหร่ รอบนั้นจบทันที"]
       ]
     }
@@ -4031,7 +4038,7 @@ registerProcessor('engine-synth', EngineProc);`;
   const isTouch=matchMedia("(hover: none) and (pointer: coarse)").matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   const vkey=(key,type)=>window.dispatchEvent(new KeyboardEvent(type,{key,bubbles:true,cancelable:true}));
   const PAD_KEYS={ up:"+", down:"-", left:"ArrowLeft", right:"ArrowRight", a:"ArrowUp", b:"ArrowDown", start:"i", select:"Escape" };
-  const HOLD=new Set(["a","b"]);
+  const HOLD=new Set(["a","b","left","right"]);
   function setPad(on){
     ui.pad=on; document.body.classList.toggle("has-pad",on); padBtn.classList.toggle("on",on);
     if(on){ hintEl.classList.add("hidden"); $("btnKeys").classList.remove("on"); }
@@ -4190,13 +4197,50 @@ registerProcessor('engine-synth', EngineProc);`;
     sfx.fan.gain.setTargetAtTime(level*ui.volume,ac.currentTime,0.2);
   }
 
-  // ---- radio: three small procedural stations played through a "car speaker"
+  // ---- radio: live Thai stations (streams listed by the open Radio Browser directory) and three small procedural
+  // stations that need no network. Both go through the same "car speaker".
   const STATIONS=[
     {name:"",          bpm:0},
-    {name:"LO-FI 88.5", bpm:74, chords:[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]]},
-    {name:"CITY 92.5",  bpm:112,chords:[[61,65,68,72],[60,63,67,70],[65,68,72,75],[63,67,70,74]]},
-    {name:"NIGHT 101.5",bpm:96, chords:[[57,60,64,69],[53,57,60,65],[48,52,55,60],[55,59,62,67]]}
+    {name:"COOL 93", id:"0c1aae6c-8412-464b-91bd-bc06cd396ef9", url:"https://coolism-web3rd.cdn.byteark.com/stream/1/"},
+    {name:"GREAT 93 FM", id:"92514dda-5f79-45fe-baac-223b7683ce4f", url:"https://radio.vpsthai.net/proxy/chydhnxz/stream/1/"},
+    {name:"TOP RADIO 93.5", id:"ee83c0ba-99cf-430f-80a3-c0f7a1957d81", url:"https://a10.asurahosting.com:8250/radio.mp3"},
+    {name:"FAMILY NEWS 106", id:"08675eea-4c22-486d-920d-1bb997ed819e", url:"https://radio11.plathong.net/7138/;stream.mp3"},
+    {name:"GOOD FM", id:"adcf5ec2-ec86-4241-a5e6-085b77145a6c", url:"https://a.hostpleng.cloud/8062/live.mp3"},
+    {name:"สบายดี เรดิโอ", id:"20fa86b1-e78f-4c91-bb79-cd6f82f845ad", url:"https://radio9.plathong.net/7264/stream.mp3"},
+    {name:"FM 91 TRAFFIC", id:"06ed0e2b-41b5-4d08-8854-fcb339d25a35", url:"https://www.fm91bkk.com:8900/;stream.mp3"},
+    {name:"BKK.FM", id:"1e1113a5-7de2-4b9f-922c-ff56026f8759", url:"https://rsas.bkk.fm/radio"},
+    {name:"LO-FI 88.5", syn:1, bpm:74, chords:[[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]]},
+    {name:"CITY 92.5", syn:2, bpm:112,chords:[[61,65,68,72],[60,63,67,70],[65,68,72,75],[63,67,70,74]]},
+    {name:"NIGHT 101.5", syn:3, bpm:96, chords:[[57,60,64,69],[53,57,60,65],[48,52,55,60],[55,59,62,67]]}
   ];
+  if(!(v4.radio>=0&&v4.radio<STATIONS.length)) v4.radio=v4.radio>0?1:0;   // stations from the directory are not known yet at start
+  // live streams: one <audio> element, routed into the car speaker (every listed stream allows cross-origin use)
+  const live={ el:null, src:null, gain:null, st:0, state:"off", t:0, asked:false };
+  function liveStop(){ if(!live.st) return; live.st=0; live.state="off"; live.el.pause(); live.el.removeAttribute("src"); live.el.load(); }
+  function livePlay(i){
+    const ac=sfxOut(); if(!ac) return; radioBuild(ac);
+    if(!live.el){ const a=live.el=new Audio(); a.crossOrigin="anonymous"; a.preload="none";
+      a.addEventListener("playing",()=>{ if(live.st) live.state="on"; });
+      a.addEventListener("waiting",()=>{ if(live.st&&live.state==="on"){ live.state="tune"; live.t=0; } });
+      for(const e of ["error","ended"]) a.addEventListener(e,()=>{ if(live.st&&a.hasAttribute("src")){ live.state="err"; live.t=0; } });
+      live.src=ac.createMediaElementSource(a); live.gain=ac.createGain(); live.gain.gain.value=0; live.src.connect(live.gain); live.gain.connect(radio.inp); }
+    live.st=i; live.state="tune"; live.t=0; live.el.src=STATIONS[i].url;
+    const p=live.el.play(); if(p) p.catch(e=>{ if(live.st===i&&e.name!=="AbortError"){ live.state="err"; live.t=0; } });
+    if(!live.asked){ live.asked=true; stationList(); }
+  }
+  // the directory: corrects addresses that moved and adds more Thai stations after the built-in ones
+  async function stationList(){
+    const usable=s=>s&&!+s.hls&&/^(MP3|AAC\+?)$/.test(s.codec)&&/^https:\/\//.test(s.url_resolved||"");
+    for(const h of ["de1","fi1"]) try{
+      const r=await fetch("https://"+h+".api.radio-browser.info/json/stations/search?countrycode=TH&hidebroken=true&is_https=true&order=clickcount&reverse=true&limit=80"); if(!r.ok) continue;
+      const seen=new Set(), key=n=>n.toLowerCase().replace(/[^a-z0-9\u0e00-\u0e7f]/g,""); let add=0;
+      for(const s of STATIONS) if(s.name) seen.add(key(s.name));
+      for(const s of await r.json()){ if(!usable(s)) continue; const own=STATIONS.find(q=>q.id===s.stationuuid); if(own){ own.url=s.url_resolved; continue; }
+        const name=String(s.name).replace(/\s+/g," ").trim().slice(0,40), k=key(name); if(!k||add>=16||seen.has(k)||STATIONS.some(q=>q.url===s.url_resolved)||/^cool ?fahrenheit/i.test(name)) continue;
+        seen.add(k); add++; STATIONS.push({name,extra:true,id:s.stationuuid,url:s.url_resolved}); }
+      return;
+    }catch(e){}
+  }
   const radio={ out:null, inp:null, an:null, bins:null, nextT:0, step:0, staticT:0, playing:-1 };
   const mtof=m=>440*Math.pow(2,(m-69)/12);
   function radioBuild(ac){
@@ -4205,7 +4249,7 @@ registerProcessor('engine-synth', EngineProc);`;
     hp.type="highpass"; hp.frequency.value=110; lp.type="lowpass"; lp.frequency.value=4600;
     const cv=new Float32Array(256); for(let i=0;i<256;i++){ const x=i/128-1; cv[i]=Math.tanh(x*1.6)/Math.tanh(1.6); } sh.curve=cv;
     an.fftSize=64; out.gain.value=0;
-    inp.connect(hp); hp.connect(lp); lp.connect(sh); sh.connect(out); out.connect(an); an.connect(ac.destination);
+    radio.lp=lp; inp.connect(hp); hp.connect(lp); lp.connect(sh); sh.connect(out); out.connect(an); an.connect(ac.destination);
     radio.inp=inp; radio.out=out; radio.an=an; radio.bins=new Uint8Array(an.frequencyBinCount);
   }
   function rTone(ac,f,t,dur,type,amp,cut){
@@ -4222,7 +4266,7 @@ registerProcessor('engine-synth', EngineProc);`;
   function rKick(ac,t,amp=0.5){ const o=ac.createOscillator(); o.type="sine"; o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(42,t+0.12);
     const g=ac.createGain(); g.gain.setValueAtTime(amp,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.28); o.connect(g); g.connect(radio.inp); o.start(t); o.stop(t+0.3); }
   function radioStep(ac,st,t,i){
-    const ST=STATIONS[st], bar=Math.floor(i/16)%4, s=i%16, ch=ST.chords[bar], beat=60/ST.bpm;
+    const ST=STATIONS[st]; st=ST.syn; const bar=Math.floor(i/16)%4, s=i%16, ch=ST.chords[bar], beat=60/ST.bpm;
     if(st===1){            // lo-fi: lazy electric piano, swung drums, vinyl
       if(s===0||s===10) for(const m of ch) rTone(ac,mtof(m),t+Math.random()*0.02,beat*2.6,"sine",0.05,0);
       if(s===0||s===8) rTone(ac,mtof(ch[0]-24),t,beat*1.8,"triangle",0.16,500);
@@ -4247,7 +4291,7 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   function radioUpdate(dt){
     const ac=sfxOut(), want=S.ignition&&!ui.paused&&!ui.failed&&v4.radio>0?v4.radio:0;
-    if(!ac){ radio.playing=-1; return; }
+    if(!ac){ radio.playing=-1; liveStop(); return; }
     radioBuild(ac);
     const t=ac.currentTime; radio.staticT=Math.max(0,radio.staticT-dt);
     radio.out.gain.setTargetAtTime(want?0.55*v4.rvol*ui.volume:0,t,0.08);
@@ -4255,7 +4299,18 @@ registerProcessor('engine-synth', EngineProc);`;
       if(want){ radio.staticT=0.35; rNoise(ac,t,0.35,0.25,2500,"bandpass",0.4); radio.step=0; radio.nextT=t+0.36; }
       radio.playing=want;
     }
-    if(!want) return;
+    const isLive=want&&!!STATIONS[want].url;
+    if(!isLive) liveStop(); else {
+      if(live.st!==want) livePlay(want);
+      live.t+=dt;
+      if(live.state==="tune"){ radio.staticT=Math.max(radio.staticT,0.1); if(live.t>14){ live.state="err"; live.t=0; } }
+      if(live.state==="err"&&STATIONS[want].extra&&live.t>1.2){ STATIONS[want].dead=true; nextStation(); return; }   // a directory station that will not play is skipped from now on
+      if(live.state==="err"&&live.t>9) livePlay(want);
+      if(live.state!=="on"&&t>(live.nz||0)){ live.nz=t+0.22; rNoise(ac,t,0.3,live.state==="err"?0.05:0.12,2600,"bandpass",0.4); }   // hiss while tuning
+      live.gain.gain.setTargetAtTime(live.state==="on"?0.85*(1-0.7*road.tunnel):0,t,0.12);   // weaker in tunnels
+    }
+    radio.lp.frequency.setTargetAtTime(isLive?9500:4600,t,0.05);
+    if(!want||isLive) return;
     const step=60/STATIONS[want].bpm/4;
     if(radio.nextT<t) radio.nextT=t+0.02;
     while(radio.nextT<t+0.2){ radioStep(ac,want,radio.nextT,radio.step); radio.step++; radio.nextT+=step; }
@@ -4275,8 +4330,8 @@ registerProcessor('engine-synth', EngineProc);`;
   function updateCabin(dt){
     const v=S.v, kmh=Math.abs(v*3.6);
     // steering wheel follows the road curvature and the lane change
-    const st=clamp(road.k*2.4*15+road.latV*0.35,-1.4,1.4);
-    cab.steer+=(st-cab.steer)*clamp(dt*6,0,1);
+    const st=clamp(road.k*2.4*15+road.steer*1.15,-1.7,1.7);
+    cab.steer+=(st-cab.steer)*clamp(dt*14,0,1);
     // charm: sub-stepped double pendulum (string + body) + twist + vertical bounce + a lagging tassel
     const a=(v-cab.lastV)/Math.max(dt,1e-3); cab.lastV=v; cab.accF+=(a-cab.accF)*clamp(dt*9,0,1);
     const lat=road.k*v*Math.abs(v)+road.latA-9.81*(road.roll||0)*0.45;
@@ -4662,8 +4717,11 @@ registerProcessor('engine-synth', EngineProc);`;
     // radio window (66..155, 332..350)
     cr(64,330,93,22,on?"#041a26":"#05090e");
     if(on){
-      const st=STATIONS[v4.radio], scan=radio.staticT>0, L=cab.vfdT>0?cab.vfd:v4.radio?(scan?"~ ~ ~ ~":st.name):"RADIO OFF";
-      cglow("#38c8ff",4,()=>ctx2(L,70,338,8,v4.radio||cab.vfdT>0?"#8ef0ff":"#357a90","left","bold"));
+      const st=STATIONS[v4.radio], scan=radio.staticT>0, L=cab.vfdT>0?cab.vfd:v4.radio?(st.url&&live.st===v4.radio&&live.state==="err"?"NO SIGNAL":scan&&!st.url?"~ ~ ~ ~":st.url&&live.state==="tune"&&(now%1400)<600?"TUNING...":st.name):"RADIO OFF";
+      ck.save(); ck.beginPath(); ck.rect(67,332,87,18); ck.clip(); ck.font="bold 8px Consolas, \"Courier New\", monospace";
+      const over=ck.measureText(L).width-82, sc=over>0?over*clamp(Math.abs(((now/4500)%2)-1)*1.5-0.25,0,1):0;   // long names slide
+      cglow("#38c8ff",4,()=>ctx2(L,70-sc,338,8,v4.radio||cab.vfdT>0?"#8ef0ff":"#357a90","left","bold")); ck.restore();
+      if(st.url&&live.state==="on") cr(150,334,2,2,(now%1200)<800?"#ff4a50":"#4a1a20");   // on air
       const play=v4.radio&&radio.playing>0; if(radio.an&&play) radio.an.getByteFrequencyData(radio.bins);
       for(let i=0;i<14;i++){ const v=radio.bins&&play?radio.bins[1+i]/255:0; cab.eq[i]=Math.max(v,cab.eq[i]-cab.dt*2.2); const n=Math.round(cab.eq[i]*3);
         for(let j=0;j<3;j++) cr(70+i*6,347-j*2,5,1,j<n?(j>1?"#ffb72b":"#2be06e"):"#0a3140"); }
@@ -4701,7 +4759,7 @@ registerProcessor('engine-synth', EngineProc);`;
     // radio knobs: the metal stays put, the pointer groove turns
     const knob=(x,y,a,id)=>{ ck.save(); ck.translate(x,y+pr(id)); ck.rotate(a); ck.fillStyle="#12161c"; ck.fillRect(-1,-10,2,6); ck.fillStyle=on?"#64e8ff":"#5a6878"; ck.fillRect(-1,-10,2,2); ck.restore(); };
     knob(48.3,343.7,(ctl.vol*1.5-0.75)*Math.PI,"vol"); knob(173,343.7,(ctl.sta/Math.max(1,STATIONS.length-1)*1.2-0.6)*Math.PI,"sta");
-    if(on&&v4.radio) cr(68+(v4.radio-1)*14.7,354,12,2,"#64e8ff");
+    if(on&&v4.radio&&v4.radio<=6) cr(68+(v4.radio-1)*14.7,354,12,2,"#64e8ff");
     // temperature dial
     ck.save(); ck.translate(56.3,396.3+pr("tmp")*0.5); ck.rotate((ctl.tmp*1.44-0.72)*Math.PI);
     ck.fillStyle=ic([13,16,21]); crr(-4,-11.5,8,23,3); ck.fill(); ck.fillStyle=ic([52,60,72]); crr(-3,-11,6,22,2.5); ck.fill(); ck.fillStyle=ic([84,94,110]); ck.fillRect(-3,-9,1,18); ck.fillStyle=on?"#ffffff":ic([190,198,210]); ck.fillRect(-1,-11,2,6); ck.restore();
@@ -4822,7 +4880,8 @@ registerProcessor('engine-synth', EngineProc);`;
   function toggleAC(){ v4.ac=v4.ac?0:1; if(v4.ac&&!v4.fan) v4.fan=1; vfd(v4.ac?"A/C  "+v4.temp+"\u00b0C":"A/C  OFF"); save4(); click4(); if(v4.ac){ audio.event({type:"thump",amt:0.12}); if(cab.cabinT>27) react("joy",1.4,"cool",1); } }
   function cycleFan(){ v4.fan=(v4.fan+1)%5; vfd(v4.fan?"FAN  "+v4.fan:"FAN  OFF"); save4(); click4(); }
   function cycleTemp(d){ v4.temp=clamp(v4.temp+d,18,28); ctl.press.tmp=1; vfd("TEMP "+v4.temp+"\u00b0C"); save4(); click4(0.04); }
-  function nextStation(){ v4.radio=(v4.radio+1)%STATIONS.length; ctl.press.sta=1; cab.vfdT=0; save4(); click4(); if(S.ignition){ if(v4.radio) react("love",1.4,"radio",0); else react("content",1.0,"radiooff",0); } }
+  const hopStation=d=>{ let i=v4.radio; do i=(i+d+STATIONS.length)%STATIONS.length; while(STATIONS[i].dead); setStation(i); }, nextStation=()=>hopStation(1), prevStation=()=>hopStation(-1);
+  function setStation(i){ v4.radio=i; ctl.press.sta=1; if(S.ignition&&i&&STATIONS[i].url&&!ui.paused) livePlay(i);  cab.vfdT=0; save4(); click4(); if(S.ignition){ if(v4.radio) react("love",1.4,"radio",0); else react("content",1.0,"radiooff",0); } }
   function cycleVol(){ v4.rvol=v4.rvol>=0.99?0.2:Math.round((v4.rvol+0.2)*10)/10; ctl.press.vol=1; vfd("VOL  "+Math.round(v4.rvol*100)); save4(); click4(0.04); }
   function nextCharm(){ v4.charm=(v4.charm+1)%4; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
   function hornOn(on){
@@ -4833,7 +4892,8 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   const HITS=[
     {r:[182,277,22,31],  f:toggleHazard},
-    {r:[64,330,92,28],   f:nextStation},
+    {r:[66,351,89,8],    f:(x)=>setStation(clamp(1+Math.floor((x-66)/14.8),1,6))},
+    {r:[64,330,92,21],   f:(x)=>x<96?prevStation():nextStation()},
     {r:[160,330,27,28],  f:nextStation},
     {r:[35,330,27,28],   f:cycleVol},
     {r:[34,374,45,45],   f:(x)=>cycleTemp(x<56?-1:1)},
@@ -4885,11 +4945,11 @@ registerProcessor('engine-synth', EngineProc);`;
   window.addEventListener("keydown",e=>{
     const k=e.key.toLowerCase();
     if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) e.preventDefault();
-    if(["arrowup","arrowdown"," "].includes(k)) keys.add(k);
+    if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k)) keys.add(k);
     if(k==="shift") keys.add("shift");
     if(e.repeat) return;
-    if(k==="arrowleft"){ ui.left=!ui.left; if(ui.left) ui.right=false; }
-    if(k==="arrowright"){ ui.right=!ui.right; if(ui.right) ui.left=false; }
+    if(k==="q"){ road.sigLane=-1; road.sigAuto=false; ui.left=!ui.left; if(ui.left) ui.right=false; }
+    if(k==="e"){ road.sigLane=-1; road.sigAuto=false; ui.right=!ui.right; if(ui.right) ui.left=false; }
     if(gearKeys[k]) sim.selectGear(gearKeys[k]);
     if(k==="+"||k==="="||e.code==="NumpadAdd") sim.manualShift(1);
     if(k==="-"||k==="_"||e.code==="NumpadSubtract") sim.manualShift(-1);
