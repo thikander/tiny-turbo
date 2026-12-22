@@ -31,11 +31,11 @@ On a phone held upright, v4 zooms into the driver's side so the cluster stays re
 **Play v5:** https://thikander.github.io/tiny-turbo/v5/
 
 - **Steering:** hold `←` / `→` (`◀` / `▶` on the pad) to steer freely. The car stops at the edge of the road. `Q` / `E` are the turn signals.
-- **Radio:** `M` or the radio display tunes real Thai stations live, plus the three built-in ones that work offline. Click the left or right half of the display for the previous or next station; the six buttons under it are presets. Streams come from the stations themselves and are listed by [Radio Browser](https://www.radio-browser.info/), so one can go off air.
+- **Radio:** it comes on with the ignition. `M` or the radio display tunes real Thai stations live, plus the three built-in ones that work offline. Click the left or right half of the display for the previous or next station; the six buttons under it are presets. Streams come from the stations themselves and are listed by [Radio Browser](https://www.radio-browser.info/), so one can go off air.
 
 - **Ignition key:** click for ON (click again for OFF), hold to turn it to START until you let go, or double-click to switch on and start. `I` still works.
 - **Gear lever:** drag it, click a letter, or use the keys. It will not leave P without the brake. The mouse wheel over it does manual steps in D and S.
-- **Garage:** open the hood (settings, or stop and tap a part). Engine, turbo, intake, exhaust, ECU, final drive, tyres, brakes, suspension and weight each have their own levels, plus the 180 km/h limiter and 13 paints or your own colour. Power, 0-100 and top speed come from a test run of the same simulation.
+- **Garage:** parts change in the picture as you pick them. Open the hood (settings, or stop and tap a part). Engine, turbo, intake, exhaust, ECU, final drive, tyres, brakes, suspension and weight each have their own levels, plus the 180 km/h limiter and 13 paints or your own colour. Power, 0-100 and top speed come from a test run of the same simulation.
 - **Road:** 3D houses, shops, hills, tunnels, temples and bridges with real depth, sunlight, cast shadows and lit windows at night. New places: village, mountain and river bridge.
 
 The v4 cabin redrawn as pixel art, with a curved tachometer, textured roads and tree sprites. The keys are the same as v4. Every control moves when you use it: the key turns through OFF, ON and START, the lever slides along the P R N D S L gate, the stalks tilt and twist, and the knobs and sliders follow their settings.
