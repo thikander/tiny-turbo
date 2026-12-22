@@ -1174,7 +1174,7 @@ registerProcessor('engine-synth', EngineProc);`;
   const roadCanvas=$("road");
   const outRc=roadCanvas.getContext("2d",{alpha:false});
   outRc.imageSmoothingEnabled=false;
-  const RW=800, RH=256, ROFF=20, HZ=114, K=2.5, CX=490, SX0=160*K-CX, SEG=4, DRAW=300, NEAR=0.9;
+  const RW=800, RH=256, ROFF=20, HZ=148, K=2.5, CX=488, SX0=160*K-CX, SEG=4, DRAW=300, NEAR=0.9;
   const worldCan=document.createElement("canvas"); worldCan.width=RW; worldCan.height=RH+ROFF*2;
   const rc=worldCan.getContext("2d",{alpha:false});
   rc.imageSmoothingEnabled=false;
@@ -4047,15 +4047,15 @@ registerProcessor('engine-synth', EngineProc);`;
   const ckCan=$("cockpit"), ck=ckCan.getContext("2d",{alpha:false});
   ck.imageSmoothingEnabled=false;
   const CW=800, CH=450, DX=CX, FI=150*K;            // FI: fixed cabin focal length (the cabin does not zoom with speed)
-  const CLX=334, CLY=152, CLW=314, CLH=108;         // exact behind-cutout binnacle hole (336..645, 154..257)
-  const WHEEL={cx:490, cy:362, rx:230, ry:228};
+  const CLX=326, CLY=224, CLW=324, CLH=96;          // exact behind-cutout binnacle hole (328..648, 226..318)
+  const WHEEL={cx:488, cy:424, rx:228, ry:222};
   const dashImg=new Image(); let dashReady=false; dashImg.onload=()=>{ dashReady=true; }; dashImg.src="assets/cockpit-dash.webp";
   const v4=Object.assign({lights:0,wipers:0,radio:0,rvol:0.6,ac:0,fan:1,temp:24,charm:0},
     (()=>{ try{ return JSON.parse(localStorage.getItem("mdc-v5")||"{}"); }catch(e){ return {}; } })());
   const save4=()=>{ try{ localStorage.setItem("mdc-v5",JSON.stringify({lights:v4.lights,wipers:v4.wipers,radio:v4.radio,rvol:v4.rvol,ac:v4.ac,fan:v4.fan,temp:v4.temp,charm:v4.charm})); }catch(e){} };
   ui.lights=v4.lights; ui.hazard=false; S.acLoad=0;
   const portraitCrop=matchMedia("(orientation:portrait) and (max-width:700px)");
-  const seatMochi=()=>{ if(portraitCrop.matches){ mo.x=0.1; mo.y=0.31; } else { mo.x=0.115; mo.y=0.325; } };
+  const seatMochi=()=>{ if(portraitCrop.matches){ mo.x=0.1; mo.y=0.43; } else { mo.x=0.11; mo.y=0.445; } };
   seatMochi(); if(portraitCrop.addEventListener) portraitCrop.addEventListener("change",seatMochi);  // mochi sits on the dash
 
   // ---- extra mochi lines for the cabin
@@ -4521,7 +4521,7 @@ registerProcessor('engine-synth', EngineProc);`;
     }
     ck.restore();
   }
-  // ---- Native widescreen 90s JDM digital cluster rendered BEHIND the exact pixel-art binnacle cutout (336..645, 154..257)
+  // ---- Native widescreen 90s JDM digital cluster rendered BEHIND exact binnacle cutout (328..648, 226..318)
   function drawV5Cluster(now){
     const x0=CLX, y0=CLY, w=CLW, h=CLH;
     const on=S.ignition, run=S.engine==="running", blinkOn=(now%160)<80;
@@ -4529,118 +4529,113 @@ registerProcessor('engine-synth', EngineProc);`;
     let sweep=null;
     if(S.sweepT<1.5){ const t=S.sweepT, e=u=>1-Math.pow(1-clamp(u,0,1),3); sweep=t<0.6?e(t/0.6):t<0.8?1:1-e((t-0.8)/0.7); }
 
-    // Deep OLED background behind binnacle cutout
-    const bg=ck.createRadialGradient(490,y0+52,18,490,y0+52,180);
+    const bg=ck.createRadialGradient(488,y0+48,18,488,y0+48,185);
     bg.addColorStop(0,"#071424"); bg.addColorStop(0.72,"#030811"); bg.addColorStop(1,"#010307");
     ck.fillStyle=bg; ck.fillRect(x0,y0,w,h);
 
     ck.save();
     if(!on) ck.globalAlpha=0.14;
 
-    // 1. Top curved RPM LED sweep bar (28 segments across x: 374..596, y: 164..176)
+    // 1. Top curved RPM LED sweep bar (28 segments across x: 376..598, y: 234..245)
     const rpmVal=sweep!=null?sweep*7000:ui.dispRpm;
     const redSeg=Math.min(26,Math.floor(S.P.limit/250));
     for(let i=0;i<28;i++){
       const lit=rpmVal>i*250+120;
-      const bh=Math.round(4+Math.sin(i/27*Math.PI)*4 + (i>20?(i-20)*0.4:0));
+      const bh=Math.round(3.5+Math.sin(i/27*Math.PI)*3.5+(i>20?(i-20)*0.35:0));
       let col=i>=redSeg?"#ff3038":i>=redSeg-3?"#ffb72b":"#42b8ff";
       if(S.limiter && i>=redSeg-2 && !blinkOn) col="#141e2c";
-      const sx=378+i*8, sy=176-bh;
+      const sx=376+i*8, sy=244-bh;
       if(lit) cglow(col,4,()=>cr(sx,sy,6,bh,col));
       else cr(sx,sy,6,bh,"#111b2a");
     }
-    ctx2(String(ui.rpmNum),378,184,7.5,rpmVal>S.P.limit-300?"#ff444a":"#d8e8ff","left","bold");
-    ctx2("RPM",406,184,6,"#6c82a0","left","bold");
-    // Boost digital readout on top-right
+    ctx2(String(ui.rpmNum),376,251,7,rpmVal>S.P.limit-300?"#ff444a":"#d8e8ff","left","bold");
+    ctx2("RPM",404,251,5.5,"#6c82a0","left","bold");
     const bVal=sweep!=null?0:(S.map-1);
-    ctx2((bVal>=0?"+":"")+bVal.toFixed(2),590,184,7.5,bVal>0.02?"#4ec4ff":"#98aec8","right","bold");
-    ctx2("BAR",610,184,6,"#6c82a0","right","bold");
+    ctx2((bVal>=0?"+":"")+bVal.toFixed(2),588,251,7,bVal>0.02?"#4ec4ff":"#98aec8","right","bold");
+    ctx2("BAR",608,251,5.5,"#6c82a0","right","bold");
 
     // 2. Turn signal arrows
     const drawArr=(ax,ay,left,lit)=>{
       ck.save(); if(lit){ ck.shadowColor="#2bff6a"; ck.shadowBlur=6; }
       ck.fillStyle=lit?"#2bff6a":"#14241c";
       ck.beginPath();
-      if(left){ ck.moveTo(ax-6,ay); ck.lineTo(ax,ay-5); ck.lineTo(ax,ay-2); ck.lineTo(ax+5,ay-2); ck.lineTo(ax+5,ay+2); ck.lineTo(ax,ay+2); ck.lineTo(ax,ay+5); }
-      else { ck.moveTo(ax+6,ay); ck.lineTo(ax,ay-5); ck.lineTo(ax,ay-2); ck.lineTo(ax-5,ay-2); ck.lineTo(ax-5,ay+2); ck.lineTo(ax,ay+2); ck.lineTo(ax,ay+5); }
+      if(left){ ck.moveTo(ax-6,ay); ck.lineTo(ax,ay-4.5); ck.lineTo(ax,ay-1.8); ck.lineTo(ax+5,ay-1.8); ck.lineTo(ax+5,ay+1.8); ck.lineTo(ax,ay+1.8); ck.lineTo(ax,ay+4.5); }
+      else { ck.moveTo(ax+6,ay); ck.lineTo(ax,ay-4.5); ck.lineTo(ax,ay-1.8); ck.lineTo(ax-5,ay-1.8); ck.lineTo(ax-5,ay+1.8); ck.lineTo(ax,ay+1.8); ck.lineTo(ax,ay+4.5); }
       ck.closePath(); ck.fill(); ck.restore();
     };
-    drawArr(366,184,true,(ui.left||ui.hazard)&&ui.blink);
-    drawArr(626,184,false,(ui.right||ui.hazard)&&ui.blink);
+    drawArr(364,251,true,(ui.left||ui.hazard)&&ui.blink);
+    drawArr(622,251,false,(ui.right||ui.hazard)&&ui.blink);
 
     // 3. Left vertical Coolant Temp bar (C..H) & Right vertical Fuel bar (E..F)
     const drawBar=(bx,val,max,col,tL,bL)=>{
-      ctx2(tL,bx+3,191,6,"#8aa0bc","center","bold");
-      for(let i=0;i<7;i++){
-        const lit=i<Math.round(val/max*7);
-        cr(bx,227-i*5,6,3.5,lit?col:"#141e2e");
+      ctx2(tL,bx+3,259,5.5,"#8aa0bc","center","bold");
+      for(let i=0;i<6;i++){
+        const lit=i<Math.round(val/max*6);
+        cr(bx,290-i*5,6,3.5,lit?col:"#141e2e");
       }
-      ctx2(bL,bx+3,238,6,"#8aa0bc","center","bold");
+      ctx2(bL,bx+3,300,5.5,"#8aa0bc","center","bold");
     };
-    drawBar(354,clamp((ui.tempDisp-50)/70,0,1)*7,7,S.overheat?"#ff3842":"#3898ff","H","C");
-    drawBar(612,ui.fuelDisp,100,ui.lowFuel?"#ff3842":"#cbd8e8","F","E");
+    drawBar(352,clamp((ui.tempDisp-50)/70,0,1)*6,6,S.overheat?"#ff3842":"#3898ff","H","C");
+    drawBar(616,ui.fuelDisp,100,ui.lowFuel?"#ff3842":"#cbd8e8","F","E");
 
     // 4. Center large glowing Digital Speedometer + Gear Box + CVT/TC info
     const spdStr=S.sweepT<1.5?"888":String(ui.spdNum);
-    cglow("rgba(110,195,255,.78)",7,()=>ctx2(spdStr,482,211,30,"#ffffff","center","bold"));
-    ctx2("km/h",482,231,6.5,"#7890ae","center","bold");
-    // Gear badge box right of speedo
+    cglow("rgba(110,195,255,.78)",7,()=>ctx2(spdStr,482,276,28,"#ffffff","center","bold"));
+    ctx2("km/h",482,294,6,"#7890ae","center","bold");
     let gl=S.gear; if(S.manual) gl="M"+(S.vgear+1); else if(S.gear==="S") gl="S"+(S.vgear+1);
-    crr(522,194,28,24,4); ck.fillStyle="#091322"; ck.fill();
+    crr(522,260,28,23,4); ck.fillStyle="#091322"; ck.fill();
     ck.strokeStyle=S.shiftFlash>0?"#ffffff":"#3c74b0"; ck.lineWidth=1; ck.stroke();
-    cglow("rgba(160,215,255,.8)",5,()=>ctx2(gl,536,206,gl.length>1?13:15,"#ffffff","center","bold"));
-    ctx2("CVT",536,225,6,"#7890ae","center","bold");
-    // Transmission status right of gear box
+    cglow("rgba(160,215,255,.8)",5,()=>ctx2(gl,536,272,gl.length>1?12:14,"#ffffff","center","bold"));
+    ctx2("CVT",536,290,5.8,"#7890ae","center","bold");
     const ratio=S.gear==="R"?S.P.rRev:S.ratio;
-    ctx2("R "+ratio.toFixed(2),556,198,6.2,"#c6d8ee","left","bold");
-    ctx2(!run||!"DSLR".includes(S.gear)?"TC --":S.lock?"TC LOCK":"TC SLIP",556,208,6.2,S.lock?"#34ff78":"#6c809a","left","bold");
-    if(S.msgT>0) ctx2(S.msg,556,219,6,"#ffb72b","left","bold");
-    else if(S.limiter) ctx2("REV LIM",556,219,6,"#ff4048","left","bold");
-    else ctx2(S.dstep?"D-STEP":S.gear==="S"?"SPORT":S.manual?"MANUAL":"AUTO",556,219,6,"#8aa0bc","left","bold");
+    ctx2("R "+ratio.toFixed(2),556,264,6,"#c6d8ee","left","bold");
+    ctx2(!run||!"DSLR".includes(S.gear)?"TC --":S.lock?"TC LOCK":"TC SLIP",556,274,6,S.lock?"#34ff78":"#6c809a","left","bold");
+    if(S.msgT>0) ctx2(S.msg,556,284,5.8,"#ffb72b","left","bold");
+    else if(S.limiter) ctx2("REV LIM",556,284,5.8,"#ff4048","left","bold");
+    else ctx2(S.dstep?"D-STEP":S.gear==="S"?"SPORT":S.manual?"MANUAL":"AUTO",556,284,5.8,"#8aa0bc","left","bold");
 
-    // 5. Compact crisp warning lamps on left of speedo (x: 374..438, y: 194..232)
+    // 5. Compact crisp warning lamps
     const lp=(x,y,lbl,lit,col)=>{
-      crr(x,y,24,8.5,2);
-      if(lit){ cglow(col,4,()=>{ ck.fillStyle=col+"36"; ck.fill(); }); ck.strokeStyle=col; ck.lineWidth=0.8; ck.stroke(); ctx2(lbl,x+12,y+4.5,5.5,"#ffffff","center","bold"); }
-      else { ck.fillStyle="#070c14"; ck.fill(); ck.strokeStyle="#162030"; ck.lineWidth=0.7; ck.stroke(); ctx2(lbl,x+12,y+4.5,5.5,"#253244","center","bold"); }
+      crr(x,y,24,8,2);
+      if(lit){ cglow(col,4,()=>{ ck.fillStyle=col+"36"; ck.fill(); }); ck.strokeStyle=col; ck.lineWidth=0.8; ck.stroke(); ctx2(lbl,x+12,y+4.2,5.2,"#ffffff","center","bold"); }
+      else { ck.fillStyle="#070c14"; ck.fill(); ck.strokeStyle="#162030"; ck.lineWidth=0.7; ck.stroke(); ctx2(lbl,x+12,y+4.2,5.2,"#253244","center","bold"); }
     };
-    lp(372,194,"CHK",bulb||on&&(!run||S.oilLevel<10||S.overheat),"#ffb72b");
-    lp(399,194,"OIL",bulb||on&&((S.oilPressure<0.5&&(!run||S.knock<0.25||blinkOn))||S.oilLevel<15),"#ff3842");
-    lp(372,205,"BAT",bulb||on&&S.voltage<12.8,"#ff3842");
-    lp(399,205,"BRK",bulb||on&&S.handbrake,"#ff3842");
-    lp(372,216,"TRB",bulb||on&&run&&S.map>1.02,"#38a8ff");
-    lp(399,216,S.overheat&&on?"HOT":"CLD",bulb||on&&(S.coolant<50||S.overheat),S.overheat&&on?"#ff3842":"#3f8cff");
-    lp(372,227,"TCS",bulb||on&&(!S.tcsOn||S.tcs>0&&blinkOn),"#ffb72b");
-    lp(399,227,"ABS",bulb||on&&S.abs>0&&blinkOn,"#ffb72b");
-    lp(556,227,"HI",bulb||on&&ENV.head&&ENV.hi,"#38a8ff");
-    lp(583,227,"FAN",bulb||on&&S.radFan,"#38d0ff");
+    lp(370,260,"CHK",bulb||on&&(!run||S.oilLevel<10||S.overheat),"#ffb72b");
+    lp(397,260,"OIL",bulb||on&&((S.oilPressure<0.5&&(!run||S.knock<0.25||blinkOn))||S.oilLevel<15),"#ff3842");
+    lp(370,270,"BAT",bulb||on&&S.voltage<12.8,"#ff3842");
+    lp(397,270,"BRK",bulb||on&&S.handbrake,"#ff3842");
+    lp(370,280,"TRB",bulb||on&&run&&S.map>1.02,"#38a8ff");
+    lp(397,280,S.overheat&&on?"HOT":"CLD",bulb||on&&(S.coolant<50||S.overheat),S.overheat&&on?"#ff3842":"#3f8cff");
+    lp(370,290,"TCS",bulb||on&&(!S.tcsOn||S.tcs>0&&blinkOn),"#ffb72b");
+    lp(397,290,"ABS",bulb||on&&S.abs>0&&blinkOn,"#ffb72b");
+    lp(556,291,"HI",bulb||on&&ENV.head&&ENV.hi,"#38a8ff");
+    lp(583,291,"FAN",bulb||on&&S.radFan,"#38d0ff");
 
-    // 6. Bottom single-line OLED telemetry strip (y: 245)
-    cr(368,239,246,1,"#1e2e44");
-    ctx2("OIL "+S.oilPressure.toFixed(1)+"b",370,247,6.2,(run&&S.oilPressure<0.5)?"#ff444a":"#a8c0dc","left","bold");
-    ctx2(Math.round(S.coolant)+"°C",424,247,6.2,S.overheat?"#ff444a":"#a8c0dc","left","bold");
-    ctx2(tripPage(),498,247,6.2,"#dceaff","center","bold");
-    ctx2(S.voltage.toFixed(1)+"V",574,247,6.2,S.voltage<11.8?"#ffb72b":"#a8c0dc","right","bold");
-    ctx2(String(Math.floor(S.odometer)).padStart(6,"0"),614,247,6.2,"#8ea6c2","right","bold");
+    // 6. Bottom single-line OLED telemetry strip (y: 309)
+    cr(362,302,256,1,"#1e2e44");
+    ctx2("OIL "+S.oilPressure.toFixed(1)+"b",364,310,6,(run&&S.oilPressure<0.5)?"#ff444a":"#a8c0dc","left","bold");
+    ctx2(Math.round(S.coolant)+"°C",418,310,6,S.overheat?"#ff444a":"#a8c0dc","left","bold");
+    ctx2(tripPage(),492,310,6,"#dceaff","center","bold");
+    ctx2(S.voltage.toFixed(1)+"V",572,310,6,S.voltage<11.8?"#ffb72b":"#a8c0dc","right","bold");
+    ctx2(String(Math.floor(S.odometer)).padStart(6,"0"),614,310,6,"#8ea6c2","right","bold");
 
     ck.restore();
 
-    // Soft binnacle top-lip shadow & diagonal glass reflection inside cutout
-    const sh=ck.createLinearGradient(0,y0,0,y0+24); sh.addColorStop(0,"rgba(0,0,0,.72)"); sh.addColorStop(1,"rgba(0,0,0,0)");
-    ck.fillStyle=sh; ck.fillRect(x0,y0,w,24);
+    const sh=ck.createLinearGradient(0,y0,0,y0+20); sh.addColorStop(0,"rgba(0,0,0,.72)"); sh.addColorStop(1,"rgba(0,0,0,0)");
+    ck.fillStyle=sh; ck.fillRect(x0,y0,w,20);
     const sky=mixc(ENV.hor,[255,255,255],0.3), ra=0.055*(0.35+0.65*clamp(cabL,0,1));
-    const rg=ck.createLinearGradient(x0,y0,x0+150,y0+90);
+    const rg=ck.createLinearGradient(x0,y0,x0+150,y0+85);
     rg.addColorStop(0,rgbs(sky,ra)); rg.addColorStop(0.45,rgbs(sky,ra*0.4)); rg.addColorStop(0.46,rgbs(sky,0)); rg.addColorStop(1,rgbs(sky,0));
     ck.fillStyle=rg; ck.fillRect(x0,y0,w,h);
   }
 
-  // ---- Behind-cutout Boost Gauge (700, 155, r=25) & Behind-cutout Radio Cyan VFD (144..230, 259..276)
+  // ---- Behind-cutout Boost Gauge (715, 226, r=24) & Behind-cutout Radio Cyan VFD (66..154, 332..349)
   function drawV5BehindDash(now){
     const on=S.ignition;
     drawV5Cluster(now);
 
-    // Boost gauge behind exact round boost pod cutout (676..723, 132..178)
-    const gx=700, gy=155, r=24;
+    // Boost gauge behind exact round boost pod cutout (692..739, 204..249)
+    const gx=715, gy=226, r=23;
     ck.beginPath(); ck.arc(gx,gy,r+2,0,Math.PI*2); ck.fillStyle="#05080f"; ck.fill();
     const bar=S.map-1, a0=Math.PI*0.78, a1=Math.PI*2.22, ang=a0+(clamp((bar+1)/2.2,0,1))*(a1-a0);
     for(let i=0;i<=12;i++){ const a=a0+i/12*(a1-a0), maj=i%3===0, r0=maj?r-7:r-4;
@@ -4652,91 +4647,81 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.beginPath(); ck.arc(gx,gy,r-2,Math.PI*1.08,Math.PI*1.48); ck.strokeStyle="rgba(210,235,255,.3)"; ck.lineWidth=1.2; ck.stroke();
     ctx2("BOOST",gx,gy+12,5.5,on?"#a6c2e2":"#445062","center","bold");
 
-    // Radio Cyan VFD behind exact DIN stereo cutout (145..229, 260..275)
-    cr(142,258,90,20,on?"#041822":"#05090e");
+    // Radio Cyan VFD behind exact DIN stereo cutout (66..154, 332..349)
+    cr(64,330,92,21,on?"#041822":"#05090e");
     if(on){
       const st=STATIONS[v4.radio], scan=radio.staticT>0;
-      cglow("#38c8ff",3,()=>ctx2(v4.radio?(scan?"~ ~ ~":st.name):"RADIO OFF",148,266,6,v4.radio?"#82ecff":"#327084","left","bold"));
+      cglow("#38c8ff",3,()=>ctx2(v4.radio?(scan?"~ ~ ~":st.name):"RADIO OFF",70,338,6,v4.radio?"#82ecff":"#327084","left","bold"));
       if(radio.an && v4.radio && radio.playing>0){ radio.an.getByteFrequencyData(radio.bins); }
       for(let i=0;i<11;i++){ const v=radio.bins&&v4.radio&&radio.playing>0?radio.bins[1+i]/255:0, h=Math.max(1,Math.round(v*4));
-        cr(148+i*7,274-h,5,h,i>8?"#ff5a36":i>6?"#ffb72b":"#2be06e"); }
+        cr(70+i*7.2,347-h,5,h,i>8?"#ff5a36":i>6?"#ffb72b":"#2be06e"); }
     }
   }
 
-  // ---- Integrated interactive cabin controls on cockpit-dash.webp (stalks, rotating key, moving shifter, A/C labels)
+  // ---- Integrated interactive cabin controls on cockpit-dash.webp (stalks, rotating key, shifter, A/C labels)
   function drawV5Accents(now){
     const on=S.ignition;
-    // Ambient night darkening over the interior shell (only below windshield)
     const dk=clamp((1-cabL)*0.52,0,0.46);
     if(dk>0.03){
       ck.save(); ck.fillStyle="rgba(4,8,18,"+dk.toFixed(2)+")";
-      ck.fillRect(0,136,CW,CH-136); ck.restore();
+      ck.fillRect(0,206,CW,CH-206); ck.restore();
     }
-    // 1. Hazard glowing red triangle overlay on existing pixel-art button (184..204, 212..236)
+    // 1. Hazard glowing red triangle overlay on existing pixel-art button (center 192, 294)
     const hz=ui.hazard&&ui.blink;
     if(hz){
       ck.save(); ck.globalCompositeOperation="lighter";
-      const hg=ck.createRadialGradient(194,224,2,194,224,14);
+      const hg=ck.createRadialGradient(192,294,2,192,294,14);
       hg.addColorStop(0,"rgba(255,55,60,.88)"); hg.addColorStop(1,"rgba(255,30,30,0)");
-      ck.fillStyle=hg; ck.fillRect(180,210,28,28); ck.restore();
+      ck.fillStyle=hg; ck.fillRect(178,280,28,28); ck.restore();
     }
     // 2. VOL / TUNE rotary knob dots + TEMP dial dot
     const va=Math.PI*(0.75+1.5*v4.rvol), ta2=Math.PI*(0.75+v4.radio*0.5), ta=Math.PI*(0.75+(v4.temp-18)/10*1.5);
     if(on){
-      cr(124+Math.cos(va)*5-1,278+Math.sin(va)*5-1,2,2,"#64e8ff");
-      cr(245+Math.cos(ta2)*5-1,278+Math.sin(ta2)*5-1,2,2,"#64e8ff");
-      cr(124+Math.cos(ta)*7-1,332+Math.sin(ta)*7-1,2.2,2.2,"#ffffff");
+      cr(48+Math.cos(va)*6-1,342+Math.sin(va)*6-1,2,2,"#64e8ff");
+      cr(172+Math.cos(ta2)*6-1,342+Math.sin(ta2)*6-1,2,2,"#64e8ff");
+      cr(56+Math.cos(ta)*8-1,396+Math.sin(ta)*8-1,2.2,2.2,"#ffffff");
     }
-    // 3. Climate sliders: clear A/C & FAN labels + glowing slider pips + recessed cubby SET/IN display
-    ctx2("A/C",158,312,6,on&&v4.ac?"#4aff88":"#687a94","left","bold");
-    if(on && v4.ac) cglow("#2bff6a",4,()=>cr(176,310,5,4,"#42ff82"));
-    ctx2("FAN",158,337,6,on&&v4.fan?"#ffb72b":"#687a94","left","bold");
-    if(on && v4.fan>0){ const fx=176+v4.fan*14; cglow("#ffb72b",4,()=>cr(fx,335,5,4,"#ffc244")); }
+    // 3. Climate sliders: crisp A/C & FAN labels + glowing pips + SET/IN readout
+    ctx2("A/C",92,377,5.8,on&&v4.ac?"#4aff88":"#687a94","left","bold");
+    if(on && v4.ac) cglow("#2bff6a",4,()=>cr(110,375,5,4,"#42ff82"));
+    ctx2("FAN",92,415,5.8,on&&v4.fan?"#ffb72b":"#687a94","left","bold");
+    if(on && v4.fan>0){ const fx=110+v4.fan*14; cglow("#ffb72b",4,()=>cr(fx,413,5,4,"#ffc244")); }
     if(on){
       const tin=Math.round(cab.cabinT);
-      ctx2((v4.ac?"SET ":"OFF ")+v4.temp+"°",152,377,6.5,v4.ac?"#5eff90":"#5c748a","left","bold");
-      ctx2("IN "+tin+"°",242,377,6.5,tin>30?"#ffb72b":"#5eff90","right","bold");
+      ctx2((v4.ac?"SET ":"OFF ")+v4.temp+"°",182,377,5.8,v4.ac?"#5eff90":"#5c748a","right","bold");
+      ctx2("IN "+tin+"°",182,415,5.8,tin>30?"#ffb72b":"#5eff90","right","bold");
     }
 
-    // 4. Shifter Boot & Gear Selector right on the REAL shifter console (x:74..242, y:402..448)
+    // 4. Illuminated PRNDSL Gear Selector Gate in the lower console pocket (x:74..192, y:430..448)
     const G=["P","R","N","D","S","L"];
     const gi=Math.max(0,G.indexOf(S.gear));
     if(cab.gearX==null) cab.gearX=gi;
     cab.gearX+=(gi-cab.gearX)*0.28;
-    // Animated leather/metallic shift lever rising out of the pixel-art shifter boot (shifts forward/back per gear!)
-    const sx=136+cab.gearX*3.2, sy=436-cab.gearX*3.5;
-    ck.strokeStyle="#080b10"; ck.lineWidth=6; ck.lineCap="round";
-    ck.beginPath(); ck.moveTo(132,448); ck.lineTo(sx,sy); ck.stroke();
-    ck.strokeStyle="#8fa2bc"; ck.lineWidth=3;
-    ck.beginPath(); ck.moveTo(132,448); ck.lineTo(sx,sy); ck.stroke();
-    // sculpted shift knob
-    ck.beginPath(); ck.arc(sx,sy-4,9,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle="#6a7f9e"; ck.lineWidth=1; ck.stroke();
-    ck.beginPath(); ck.arc(sx-2,sy-6,3,0,Math.PI*2); ck.fillStyle="#465874"; ck.fill();
-    // Vertical backlit JDM PRNDSL gate plate right beside the shifter boot (x:194..228, y:402..448)
-    crr(194,402,38,46,3); ck.fillStyle="rgba(6,10,16,.88)"; ck.fill(); ck.strokeStyle="#384a68"; ck.lineWidth=1; ck.stroke();
+    crr(74,430,118,18,3); ck.fillStyle="rgba(6,10,16,.88)"; ck.fill(); ck.strokeStyle="#364866"; ck.lineWidth=1; ck.stroke();
     G.forEach((g,i)=>{
-      const gy2=407+i*7.2, cur=S.gear===g;
-      if(cur && on) cglow("#2bff6a",4,()=>ctx2(g,206,gy2,6.5,"#5eff8e","center","bold"));
-      else ctx2(g,206,gy2,6,cur?"#b0c4dc":"#48566c","center","bold");
-      if(cur) cr(216,gy2-2,8,3.5,on?"#34ff74":"#607088");
+      const gx2=85+i*19, cur=S.gear===g;
+      if(cur && on) cglow("#2bff6a",4,()=>ctx2(g,gx2,438,7,"#5eff8e","center","bold"));
+      else ctx2(g,gx2,438,6.5,cur?"#b0c4dc":"#48566c","center","bold");
     });
+    const slx=85+cab.gearX*19;
+    cr(slx-5,444,10,3,on?"#34ff74":"#6c7e98");
 
     // 5. Real Steering-Column Stalks (left = WIPER, right = LIGHT + turn-signal tilt!)
-    const wy=288, ry=288+(ui.left?4:ui.right?-4:0);
+    const wy=344, ry=344+(ui.left?4:ui.right?-4:0);
     ck.strokeStyle="#0a0e16"; ck.lineWidth=8; ck.lineCap="round";
-    ck.beginPath(); ck.moveTo(344,wy+4); ck.lineTo(298,wy); ck.stroke();
-    ck.beginPath(); ck.moveTo(636,ry+4); ck.lineTo(682,ry); ck.stroke(); ck.lineCap="butt";
+    ck.beginPath(); ck.moveTo(344,wy+4); ck.lineTo(296,wy); ck.stroke();
+    ck.beginPath(); ck.moveTo(632,ry+4); ck.lineTo(680,ry); ck.stroke(); ck.lineCap="butt";
     ck.strokeStyle="#4a5c76"; ck.lineWidth=1.2;
-    ck.beginPath(); ck.moveTo(342,wy+1.5); ck.lineTo(300,wy-2); ck.moveTo(638,ry+1.5); ck.lineTo(680,ry-2); ck.stroke();
+    ck.beginPath(); ck.moveTo(342,wy+1.5); ck.lineTo(298,wy-2); ck.moveTo(634,ry+1.5); ck.lineTo(678,ry-2); ck.stroke();
     const wl=["OFF","INT","LO","HI"][v4.wipers], ll=["AUTO","OFF","LOW","HIGH"][v4.lights];
     const wc=v4.wipers?"#6ec8ff":"#7688a2", lc=["#ffb72b","#7688a2","#2bff6a","#3b9bff"][v4.lights];
-    ck.beginPath(); ck.arc(296,wy,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=wc; ck.lineWidth=1.2; ck.stroke();
-    ck.beginPath(); ck.arc(684,ry,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=lc; ck.lineWidth=1.2; ck.stroke();
-    ctx2("WIPER",296,wy-11,6,"#b4c6de","center","bold"); ctx2(wl,296,wy+11,6,wc,"center","bold");
-    ctx2("LIGHT",684,ry-11,6,"#b4c6de","center","bold"); ctx2(ll,684,ry+11,6,lc,"center","bold");
+    ck.beginPath(); ck.arc(294,wy,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=wc; ck.lineWidth=1.2; ck.stroke();
+    ck.beginPath(); ck.arc(682,ry,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=lc; ck.lineWidth=1.2; ck.stroke();
+    ctx2("WIPER",294,wy-11,6,"#b4c6de","center","bold"); ctx2(wl,294,wy+11,6,wc,"center","bold");
+    ctx2("LIGHT",682,ry-11,6,"#b4c6de","center","bold"); ctx2(ll,682,ry+11,6,lc,"center","bold");
 
-    // 6. Real Rotating Ignition Key Cylinder (ACC / ON / ST) + Metal Key + Swinging Red Tag (right dash at 742, 344)
-    const kx=742, ky=344;
+    // 6. Real Rotating Ignition Key Cylinder (ACC / ON / ST) + Metal Key + Swinging Red Tag (right dash at 742, 404)
+    const kx=742, ky=404;
     ck.beginPath(); ck.arc(kx,ky,12,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle="#5c7294"; ck.lineWidth=1.2; ck.stroke();
     ck.beginPath(); ck.arc(kx,ky,7,0,Math.PI*2); ck.fillStyle="#080b10"; ck.fill();
     ctx2("ACC",kx-17,ky-13,5.5,"#7486a0","center","bold");
@@ -4751,6 +4736,7 @@ registerProcessor('engine-synth', EngineProc);`;
     cr(-3.5,11,7,9,"#e02b36"); cr(-2,13,4,1.5,"#ff9ea6");
     ck.restore();
   }
+
   function wheel(){
     const W=WHEEL, t0=Math.PI*0.92, t1=Math.PI*2.08;
     const s=cab.steer*0.45;
@@ -4760,15 +4746,13 @@ registerProcessor('engine-synth', EngineProc);`;
     ck.lineWidth=20; ck.strokeStyle="rgba(4,6,10,.62)";
     ck.beginPath(); ck.ellipse(W.cx,W.cy+2,W.rx,W.ry,0,t0,t1); ck.stroke();
     ck.restore();
-    // Lower sculpted 3-spoke arms well below the widescreen binnacle
     for(const sd of [-1,1]){
-      const bx=W.cx+sd*218, by=W.cy+18, hx=W.cx+sd*104, hy=CH+12;
+      const bx=W.cx+sd*216, by=W.cy+6, hx=W.cx+sd*112, hy=CH+14;
       const sg=ck.createLinearGradient(bx,by-10,bx,by+18);
       sg.addColorStop(0,ic([62,76,98])); sg.addColorStop(0.45,ic([24,32,46])); sg.addColorStop(1,ic([8,11,18]));
       ck.fillStyle=sg; ck.beginPath();
-      ck.moveTo(bx,by-10); ck.lineTo(hx,hy-20); ck.lineTo(hx,hy+12); ck.lineTo(bx,by+16); ck.closePath(); ck.fill();
+      ck.moveTo(bx,by-10); ck.lineTo(hx,hy-18); ck.lineTo(hx,hy+12); ck.lineTo(bx,by+16); ck.closePath(); ck.fill();
     }
-    // Crisp 3D leather-wrapped wheel rim arching cleanly around the binnacle
     ck.lineWidth=22; ck.strokeStyle="#05070b"; ck.beginPath(); ck.ellipse(W.cx,W.cy+1,W.rx,W.ry,0,t0,t1); ck.stroke();
     ck.lineWidth=18; ck.strokeStyle=ic([22,29,40]); ck.beginPath(); ck.ellipse(W.cx,W.cy,W.rx,W.ry,0,t0,t1); ck.stroke();
     ck.lineWidth=11; ck.strokeStyle=ic([36,46,62]); ck.beginPath(); ck.ellipse(W.cx,W.cy-1.5,W.rx-1,W.ry-1.5,0,t0,t1); ck.stroke();
@@ -4785,21 +4769,22 @@ registerProcessor('engine-synth', EngineProc);`;
     cabL=clamp(ENV.amb[0]*0.3+ENV.amb[1]*0.55+ENV.amb[2]*0.15,0,1.1);
     if(!ui.paused&&!ui.failed) updateCabin(dt); else radioUpdate(dt);
     ck.setTransform(1,0,0,1,0,0);
-    // 1. Live 3D road, windshield glass/wipers, rear-view mirror + Miku charm
+    // 1. Live 3D panoramic road + painted car hood (ckHood!) + windshield glass/wipers + rear-view mirror & charm
     ck.drawImage(roadCanvas,0,0);
+    ckHood();
     ckGlass(now);
     mirror(now);
-    // 2. Live digital cluster, boost gauge & cyan radio VFD drawn BEHIND exact pixel-perfect cutouts!
+    // 2. Live widescreen digital cluster, boost gauge & cyan radio VFD drawn BEHIND exact pixel-perfect cutouts!
     drawV5BehindDash(now);
-    // 3. Generated pixel-art dashboard mask naturally frames every cutout to the exact pixel!
+    // 3. Generated high-view pixel-art dashboard mask naturally frames every cutout!
     if(dashReady){ ck.imageSmoothingEnabled=false; ck.drawImage(dashImg,0,0,CW,CH); }
-    // 4. Subtle backlit accents + live rotating 3D steering wheel
+    // 4. Integrated stalks, rotating key, A/C labels, PRNDSL gate & 3D steering wheel
     drawV5Accents(now);
     wheel();
     if(ui.paused){ ck.fillStyle="rgba(0,0,0,.45)"; ck.fillRect(0,0,CW,CH); ctx2("PAUSED",DX,120,16,"#ffb72b","center","bold"); }
   }
 
-  // ---- controls: hit areas aligned directly onto the real pixel-art console & dash controls
+  // ---- controls: hit areas aligned directly onto the high-view pixel-art console & dash controls
   function toggleHazard(){ ui.hazard=!ui.hazard; click4(); if(ui.hazard) react("scared",1.2,"hazard",1); }
   function yieldAhead(){
     let best=null; for(const c of road.cars){ const dz=c.pos-road.pos; if(!c.oncoming&&dz>3&&dz<72&&c.lane===road.lane&&c.tx==null&&(!best||dz<best.pos-road.pos)) best=c; }
@@ -4822,20 +4807,20 @@ registerProcessor('engine-synth', EngineProc);`;
     yieldAhead();
   }
   const HITS=[
-    {r:[182,210,24,28],  f:toggleHazard},
-    {r:[142,256,88,26],  f:nextStation},
-    {r:[232,264,26,28],  f:nextStation},
-    {r:[110,264,28,28],  f:cycleVol},
-    {r:[106,314,36,36],  f:(x)=>cycleTemp(x<124?-1:1)},
-    {r:[148,304,104,22], f:toggleAC},
-    {r:[148,328,104,22], f:cycleFan},
-    {r:[336,154,310,104],f:()=>{ ui.tripPage=(ui.tripPage+1)%TRIP_PAGES; click4(0.03); }},
-    {r:[272,270,56,38],  f:cycleWipers},
-    {r:[658,270,56,38],  f:cycleLights},
-    {r:[718,320,48,54],  f:()=>{ sim.ignitionPress(); click4(); }},
+    {r:[180,280,24,28],  f:toggleHazard},
+    {r:[64,330,92,22],   f:nextStation},
+    {r:[160,328,26,28],  f:nextStation},
+    {r:[36,328,26,28],   f:cycleVol},
+    {r:[36,376,40,40],   f:(x)=>cycleTemp(x<56?-1:1)},
+    {r:[86,368,100,24],  f:toggleAC},
+    {r:[86,400,100,24],  f:cycleFan},
+    {r:[328,226,320,92], f:()=>{ ui.tripPage=(ui.tripPage+1)%TRIP_PAGES; click4(0.03); }},
+    {r:[270,326,56,38],  f:cycleWipers},
+    {r:[656,326,56,38],  f:cycleLights},
+    {r:[718,380,48,54],  f:()=>{ sim.ignitionPress(); click4(); }},
     {r:[200,36,150,96],  f:nextCharm, test:(x,y)=>{ const Ls=28*Math.cos(cab.charmB)+7; return Math.hypot(x-(273+Math.sin(cab.charmA)*Ls),y-(43+Math.cos(cab.charmA)*Ls+14))<20; }},
-    ...["P","R","N","D","S","L"].map((g,i)=>({r:[192,402+i*7.5,42,8], f:()=>{ window.dispatchEvent(new KeyboardEvent("keydown",{key:g.toLowerCase()})); window.dispatchEvent(new KeyboardEvent("keyup",{key:g.toLowerCase()})); }})),
-    {r:[0,120,CW,330], horn:true, test:(x,y)=>{ const W=WHEEL, e=Math.hypot((x-W.cx)/W.rx,(y-W.cy)/W.ry); return e>0.93&&e<1.07&&y<W.cy+20; }}
+    ...["P","R","N","D","S","L"].map((g,i)=>({r:[75+i*19,428,19,22], f:()=>{ window.dispatchEvent(new KeyboardEvent("keydown",{key:g.toLowerCase()})); window.dispatchEvent(new KeyboardEvent("keyup",{key:g.toLowerCase()})); }})),
+    {r:[0,180,CW,270], horn:true, test:(x,y)=>{ const W=WHEEL, e=Math.hypot((x-W.cx)/W.rx,(y-W.cy)/W.ry); return e>0.93&&e<1.07&&y<W.cy+20; }}
   ];
   function hitAt(x,y){ for(const h of HITS){ const r=h.r; if(x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3]&&(!h.test||h.test(x,y))) return h; } return null; }
   function ckXY(e){ const b=ckCan.getBoundingClientRect(); return [(e.clientX-b.left)/b.width*CW,(e.clientY-b.top)/b.height*CH]; }
