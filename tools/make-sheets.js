@@ -1,3 +1,4 @@
+if(!process.argv.includes("--force")){ console.log("The sheets now hold the real art. Run with --force to overwrite them with placeholders."); process.exit(0); }
 // Draws the placeholder picture sheets of v5: node tools/make-sheets.js
 // Each sheet is 512x512, a 4x4 grid of 128 px cells. Better art: see v5/assets/sheets/PROMPT.md.
 // WARNING: running this overwrites the three PNG files in v5/assets/sheets.
