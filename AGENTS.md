@@ -45,6 +45,16 @@ A copy of `index.html` served at `/tiny-turbo/v4/`. Everything above still appli
 - **Portrait phones:** CSS crops the cockpit to the driver's side (`#cockpit` at 178.57% width, -62.5% left).
 - **Rebuilding v4 from a newer `index.html`:** port changes by hand or diff; the road constants, the COCKPIT section and the small hooks listed above are the only v4-specific parts.
 
+## v5 (pixel-art cockpit) — `v5/index.html` + `v5/assets/`
+
+A copy of v4 where the cabin is a picture. The v4 notes on projection, controls, sound and storage still apply (storage key `mdc-v5`). Differences:
+
+- **Dash picture:** `assets/cockpit-dash.webp` (800×450). `buildDash()` prepares it once at load into `CABIN.day`: removes the green edge fringe, lifts off the slider grip (`CABIN.spr.grip`) and temperature knob, and re-cuts the holes with clean shapes (`binnaclePath()`, boost pod at 716,227 r 24, radio window 66..155 × 332..350). `CABIN.night` is a dark silhouette laid over it, so only the cabin darkens, not the road. If you replace the picture, update these coordinates.
+- **Cluster:** `drawV5Cluster()` draws straight on the cockpit, clipped to `binnaclePath`. Keep text **inside the steering-wheel opening** (`WHEEL`), or the rim hides it. The hidden v4 cluster canvas is only used for the reflection in the glass.
+- **Moving controls:** `ctl` holds the shown position of each control and `easeCtl()` springs it towards the real state. Drawing is in `drawV5Accents()`, `shifter()` (`GATE`), `stalks()`, `ignKey()` and `wheel()`. `HITS` must match those positions.
+- **Engine bay:** `drawHoodBay()`, drawn at 960×540 (2× the 480×270 picture) so parts can move by half a pixel. `bayBuild()` repaints the navy body in `ui.paint` (`BAY_KEEP` lists areas to leave alone) and cuts soft-edged layers for the engine and intake hose. `bayPhysics()` is the engine-mount spring; `bayParts()` and `bayLights()` draw belt, throttle, fan, sparks, heat and lamps. It refuses to open while the car moves.
+- **Name clashes:** everything is one IIFE, so check a name is free before adding it (`DASH`, `PANEL` and `SH` are taken).
+
 ## 2. Repo layout
 
 ```

@@ -4460,7 +4460,7 @@ registerProcessor('engine-synth', EngineProc);`;
       ck.fillStyle=c(120,130,146); ck.beginPath(); ck.arc(0,10,7.5,Math.PI*0.15,Math.PI*0.85); ck.fill();
       ck.fillStyle=c(26,32,42); ck.beginPath(); ck.arc(0,10,4,0,Math.PI*2); ck.fill();
       const sp=(performance.now()*0.03*(0.15+S.turbo))%6.283; ck.strokeStyle=c(232,238,246); ck.lineWidth=0.9;
-      for(let i=0;i<3;i++){ const a=sp+i*2.094; ck.beginPath(); ck.moveTo(0,10); ck.lineTo(Math.cos(a)*3.5,10+Math.sin(a)*3.5); ck.stroke(); }
+      for(let i=0;i<5;i++){ const a=sp+i*1.2566; ck.beginPath(); ck.moveTo(0,10); ck.lineTo(Math.cos(a)*3.5,10+Math.sin(a)*3.5); ck.stroke(); }
       tassel(0,18,c(214,40,54),5);
     } else {                     // mini mochi plush with a little bell
       tassel(0,16,c(255,200,90),4);

@@ -26,6 +26,14 @@ The same car and cluster, seen from the driver's seat of a right-hand-drive car.
 
 On a phone held upright, v4 zooms into the driver's side so the cluster stays readable; turn the phone sideways to see the whole cabin.
 
+### v5: pixel-art cockpit (preview)
+
+**Play v5:** https://thikander.github.io/tiny-turbo/v5/
+
+The v4 cabin redrawn as pixel art, with a curved tachometer, textured roads and tree sprites. The keys are the same as v4. Every control moves when you use it: the key turns through OFF, ON and START, the lever slides along the P R N D S L gate, the stalks tilt and twist, and the knobs and sliders follow their settings.
+
+**HOOD** in settings opens the engine bay (the car must be stopped). The engine rocks on its mounts, the belt, throttle and turbo follow the revs, and the bay takes the car's paint colour and the time of day. `Z` or a tap zooms in.
+
 ## Controls
 
 | Key | Action |
