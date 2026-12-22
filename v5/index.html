@@ -4663,53 +4663,94 @@ registerProcessor('engine-synth', EngineProc);`;
     }
   }
 
-  // ---- Subtle integrated LED/backlit accents ON TOP of cockpit-dash.webp (zero slapped-on boxes!)
+  // ---- Integrated interactive cabin controls on cockpit-dash.webp (stalks, rotating key, moving shifter, A/C labels)
   function drawV5Accents(now){
     const on=S.ignition;
     // Ambient night darkening over the interior shell (only below windshield)
     const dk=clamp((1-cabL)*0.52,0,0.46);
     if(dk>0.03){
       ck.save(); ck.fillStyle="rgba(4,8,18,"+dk.toFixed(2)+")";
-      ck.beginPath(); ck.rect(0,136,CW,CH-136); ck.fill();
-      ck.restore();
+      ck.fillRect(0,136,CW,CH-136); ck.restore();
     }
-    // Hazard subtle additive red glow on existing pixel-art red triangle (184..204, 212..236)
+    // 1. Hazard glowing red triangle overlay on existing pixel-art button (184..204, 212..236)
     const hz=ui.hazard&&ui.blink;
     if(hz){
       ck.save(); ck.globalCompositeOperation="lighter";
       const hg=ck.createRadialGradient(194,224,2,194,224,14);
-      hg.addColorStop(0,"rgba(255,55,60,.85)"); hg.addColorStop(1,"rgba(255,30,30,0)");
+      hg.addColorStop(0,"rgba(255,55,60,.88)"); hg.addColorStop(1,"rgba(255,30,30,0)");
       ck.fillStyle=hg; ck.fillRect(180,210,28,28); ck.restore();
     }
-    // VOL & TUNE rotary knob position pips + TEMP dial pip
+    // 2. VOL / TUNE rotary knob dots + TEMP dial dot
     const va=Math.PI*(0.75+1.5*v4.rvol), ta2=Math.PI*(0.75+v4.radio*0.5), ta=Math.PI*(0.75+(v4.temp-18)/10*1.5);
     if(on){
       cr(124+Math.cos(va)*5-1,278+Math.sin(va)*5-1,2,2,"#64e8ff");
       cr(245+Math.cos(ta2)*5-1,278+Math.sin(ta2)*5-1,2,2,"#64e8ff");
       cr(124+Math.cos(ta)*7-1,332+Math.sin(ta)*7-1,2.2,2.2,"#ffffff");
     }
-    // Integrated A/C & FAN LED pips right on the existing pixel-art climate sliders (no covering boxes!)
-    if(on && v4.ac) cglow("#2bff6a",4,()=>cr(154,316,5,3,"#42ff82"));
-    if(on && v4.fan>0){ const fx=154+v4.fan*18; cglow("#ffb72b",4,()=>cr(fx,341,5,3,"#ffc244")); }
-    // Subtle recessed climate readout tucked cleanly inside the lower cubby pocket (148..244, 368..384)
+    // 3. Climate sliders: clear A/C & FAN labels + glowing slider pips + recessed cubby SET/IN display
+    ctx2("A/C",158,312,6,on&&v4.ac?"#4aff88":"#687a94","left","bold");
+    if(on && v4.ac) cglow("#2bff6a",4,()=>cr(176,310,5,4,"#42ff82"));
+    ctx2("FAN",158,337,6,on&&v4.fan?"#ffb72b":"#687a94","left","bold");
+    if(on && v4.fan>0){ const fx=176+v4.fan*14; cglow("#ffb72b",4,()=>cr(fx,335,5,4,"#ffc244")); }
     if(on){
       const tin=Math.round(cab.cabinT);
-      ctx2((v4.ac?"A/C ":"OFF ")+v4.temp+"°",154,377,6.2,v4.ac?"#5eff90":"#5c748a","left","bold");
-      ctx2("IN "+tin+"°",240,377,6.2,tin>30?"#ffb72b":"#5eff90","right","bold");
+      ctx2((v4.ac?"SET ":"OFF ")+v4.temp+"°",152,377,6.5,v4.ac?"#5eff90":"#5c748a","left","bold");
+      ctx2("IN "+tin+"°",242,377,6.5,tin>30?"#ffb72b":"#5eff90","right","bold");
     }
-    // Sleek recessed backlit P R N D S L strip right above the pixel-art shifter boot (y: 400)
-    const G=["P","R","N","D","S","L"];
-    G.forEach((g,i)=>{ const gx2=110+i*24, cur=S.gear===g;
-      if(cur && on) cglow("#2bff6a",4,()=>ctx2(g,gx2,400,7.5,"#5eff8e","center","bold"));
-      else ctx2(g,gx2,400,7,cur?"#9ab0c8":"#3a485e","center","bold"); });
-    // Minimalist backlit status indicators on right dash trim (no bulky box!)
-    const ll=["AUTO","OFF","LOW","HIGH"][v4.lights], lc=["#ffb72b","#58687e","#2bff6a","#3b9bff"][v4.lights];
-    ctx2(ll,736,306,6,lc,"center","bold");
-    if(v4.wipers){ const wl=["","INT","LO","HI"][v4.wipers]; ctx2("W:"+wl,298,306,6,"#6ec8ff","center","bold"); }
-    // Tiny green/red ignition status LED on right column trim
-    cglow(on?"#2bff6a":"transparent",on?4:0,()=>cr(734,324,4,4,on?"#34ff74":"#2a3648"));
-  }
 
+    // 4. Shifter Boot & Gear Selector right on the REAL shifter console (x:74..242, y:402..448)
+    const G=["P","R","N","D","S","L"];
+    const gi=Math.max(0,G.indexOf(S.gear));
+    if(cab.gearX==null) cab.gearX=gi;
+    cab.gearX+=(gi-cab.gearX)*0.28;
+    // Animated leather/metallic shift lever rising out of the pixel-art shifter boot (shifts forward/back per gear!)
+    const sx=136+cab.gearX*3.2, sy=436-cab.gearX*3.5;
+    ck.strokeStyle="#080b10"; ck.lineWidth=6; ck.lineCap="round";
+    ck.beginPath(); ck.moveTo(132,448); ck.lineTo(sx,sy); ck.stroke();
+    ck.strokeStyle="#8fa2bc"; ck.lineWidth=3;
+    ck.beginPath(); ck.moveTo(132,448); ck.lineTo(sx,sy); ck.stroke();
+    // sculpted shift knob
+    ck.beginPath(); ck.arc(sx,sy-4,9,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle="#6a7f9e"; ck.lineWidth=1; ck.stroke();
+    ck.beginPath(); ck.arc(sx-2,sy-6,3,0,Math.PI*2); ck.fillStyle="#465874"; ck.fill();
+    // Vertical backlit JDM PRNDSL gate plate right beside the shifter boot (x:194..228, y:402..448)
+    crr(194,402,38,46,3); ck.fillStyle="rgba(6,10,16,.88)"; ck.fill(); ck.strokeStyle="#384a68"; ck.lineWidth=1; ck.stroke();
+    G.forEach((g,i)=>{
+      const gy2=407+i*7.2, cur=S.gear===g;
+      if(cur && on) cglow("#2bff6a",4,()=>ctx2(g,206,gy2,6.5,"#5eff8e","center","bold"));
+      else ctx2(g,206,gy2,6,cur?"#b0c4dc":"#48566c","center","bold");
+      if(cur) cr(216,gy2-2,8,3.5,on?"#34ff74":"#607088");
+    });
+
+    // 5. Real Steering-Column Stalks (left = WIPER, right = LIGHT + turn-signal tilt!)
+    const wy=288, ry=288+(ui.left?4:ui.right?-4:0);
+    ck.strokeStyle="#0a0e16"; ck.lineWidth=8; ck.lineCap="round";
+    ck.beginPath(); ck.moveTo(344,wy+4); ck.lineTo(298,wy); ck.stroke();
+    ck.beginPath(); ck.moveTo(636,ry+4); ck.lineTo(682,ry); ck.stroke(); ck.lineCap="butt";
+    ck.strokeStyle="#4a5c76"; ck.lineWidth=1.2;
+    ck.beginPath(); ck.moveTo(342,wy+1.5); ck.lineTo(300,wy-2); ck.moveTo(638,ry+1.5); ck.lineTo(680,ry-2); ck.stroke();
+    const wl=["OFF","INT","LO","HI"][v4.wipers], ll=["AUTO","OFF","LOW","HIGH"][v4.lights];
+    const wc=v4.wipers?"#6ec8ff":"#7688a2", lc=["#ffb72b","#7688a2","#2bff6a","#3b9bff"][v4.lights];
+    ck.beginPath(); ck.arc(296,wy,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=wc; ck.lineWidth=1.2; ck.stroke();
+    ck.beginPath(); ck.arc(684,ry,4.5,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle=lc; ck.lineWidth=1.2; ck.stroke();
+    ctx2("WIPER",296,wy-11,6,"#b4c6de","center","bold"); ctx2(wl,296,wy+11,6,wc,"center","bold");
+    ctx2("LIGHT",684,ry-11,6,"#b4c6de","center","bold"); ctx2(ll,684,ry+11,6,lc,"center","bold");
+
+    // 6. Real Rotating Ignition Key Cylinder (ACC / ON / ST) + Metal Key + Swinging Red Tag (right dash at 742, 344)
+    const kx=742, ky=344;
+    ck.beginPath(); ck.arc(kx,ky,12,0,Math.PI*2); ck.fillStyle="#18202c"; ck.fill(); ck.strokeStyle="#5c7294"; ck.lineWidth=1.2; ck.stroke();
+    ck.beginPath(); ck.arc(kx,ky,7,0,Math.PI*2); ck.fillStyle="#080b10"; ck.fill();
+    ctx2("ACC",kx-17,ky-13,5.5,"#7486a0","center","bold");
+    ctx2("ON",kx,ky-17,5.5,on?"#34ff74":"#7486a0","center","bold");
+    ctx2("ST",kx+16,ky-13,5.5,S.engine==="cranking"?"#ffb72b":"#7486a0","center","bold");
+    ck.save(); ck.translate(kx,ky); ck.rotate(cab.keyA);
+    cr(-2,-9,4,18,"#c4d0e0"); cr(-6,-14,12,6,"#222a38"); cr(-1,9,2,9,"#94a4ba");
+    ck.restore();
+    const sw=Math.sin(now/380)*(0.25+Math.min(0.6,Math.abs(cab.accF)*0.1));
+    ck.save(); ck.translate(kx,ky+14); ck.rotate(sw);
+    ck.strokeStyle="#94a4ba"; ck.lineWidth=1; ck.beginPath(); ck.moveTo(0,0); ck.lineTo(0,11); ck.stroke();
+    cr(-3.5,11,7,9,"#e02b36"); cr(-2,13,4,1.5,"#ff9ea6");
+    ck.restore();
+  }
   function wheel(){
     const W=WHEEL, t0=Math.PI*0.92, t1=Math.PI*2.08;
     const s=cab.steer*0.45;
@@ -4773,7 +4814,7 @@ registerProcessor('engine-synth', EngineProc);`;
   function cycleTemp(d){ v4.temp=clamp(v4.temp+d,18,28); save4(); click4(0.04); }
   function nextStation(){ v4.radio=(v4.radio+1)%STATIONS.length; save4(); click4(); if(S.ignition){ if(v4.radio) react("love",1.4,"radio",0); else react("content",1.0,"radiooff",0); } }
   function cycleVol(){ v4.rvol=v4.rvol>=0.99?0.2:Math.round((v4.rvol+0.2)*10)/10; save4(); click4(0.04); }
-  function nextCharm(){ v4.charm=(v4.charm+1)%3; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
+  function nextCharm(){ v4.charm=(v4.charm+1)%4; save4(); cab.charmV+=(cab.charmA>=0?-4.8:4.8); cab.charmBodyV+=(cab.charmA>=0?-6.5:6.5); cab.charmTwistV+=6.5; cab.charmYV-=1.5; react("love",1.2,"charm",0); }
   function hornOn(on){
     if(on===cab.hornOn) return; cab.hornOn=on; horn(on);
     if(!on) return;
@@ -4786,14 +4827,14 @@ registerProcessor('engine-synth', EngineProc);`;
     {r:[232,264,26,28],  f:nextStation},
     {r:[110,264,28,28],  f:cycleVol},
     {r:[106,314,36,36],  f:(x)=>cycleTemp(x<124?-1:1)},
-    {r:[148,308,104,22], f:toggleAC},
-    {r:[148,332,104,22], f:cycleFan},
+    {r:[148,304,104,22], f:toggleAC},
+    {r:[148,328,104,22], f:cycleFan},
     {r:[336,154,310,104],f:()=>{ ui.tripPage=(ui.tripPage+1)%TRIP_PAGES; click4(0.03); }},
-    {r:[278,288,44,36],  f:cycleWipers},
-    {r:[710,288,52,32],  f:cycleLights},
-    {r:[716,320,40,36],  f:()=>{ sim.ignitionPress(); click4(); }},
+    {r:[272,270,56,38],  f:cycleWipers},
+    {r:[658,270,56,38],  f:cycleLights},
+    {r:[718,320,48,54],  f:()=>{ sim.ignitionPress(); click4(); }},
     {r:[200,36,150,96],  f:nextCharm, test:(x,y)=>{ const Ls=28*Math.cos(cab.charmB)+7; return Math.hypot(x-(273+Math.sin(cab.charmA)*Ls),y-(43+Math.cos(cab.charmA)*Ls+14))<20; }},
-    ...["P","R","N","D","S","L"].map((g,i)=>({r:[98+i*24,390,23,22], f:()=>{ window.dispatchEvent(new KeyboardEvent("keydown",{key:g.toLowerCase()})); window.dispatchEvent(new KeyboardEvent("keyup",{key:g.toLowerCase()})); }})),
+    ...["P","R","N","D","S","L"].map((g,i)=>({r:[192,402+i*7.5,42,8], f:()=>{ window.dispatchEvent(new KeyboardEvent("keydown",{key:g.toLowerCase()})); window.dispatchEvent(new KeyboardEvent("keyup",{key:g.toLowerCase()})); }})),
     {r:[0,120,CW,330], horn:true, test:(x,y)=>{ const W=WHEEL, e=Math.hypot((x-W.cx)/W.rx,(y-W.cy)/W.ry); return e>0.93&&e<1.07&&y<W.cy+20; }}
   ];
   function hitAt(x,y){ for(const h of HITS){ const r=h.r; if(x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3]&&(!h.test||h.test(x,y))) return h; } return null; }
