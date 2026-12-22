@@ -2796,8 +2796,6 @@ registerProcessor('engine-synth', EngineProc);`;
   },{capture:true});
   window.addEventListener("keyup",e=>{ if(ui.failed){ e.stopImmediatePropagation(); } },{capture:true});
 
-  // 3D cars: lower body box + glasshouse box, wheels, lights, plate. Seen from behind,
-  // with the side and roof showing whenever the camera is off to one side or above.
   const PAINTS=[[178,28,38],[30,60,142],[204,204,208],[30,30,34],[118,122,130],[236,236,232],[36,104,76],[210,150,40],[118,22,32],[64,92,120]];
   const CARDIM={ // len, width, body bottom/top, glasshouse from/to (m from the rear), roof height, glasshouse width, tail-light line
     sedan: {len:4.5,w:1.78,y0:0.3,y1:0.9, c0:1.15,c1:3.1,cy:1.42,cw:0.84,ly:0.8},
@@ -2807,170 +2805,135 @@ registerProcessor('engine-synth', EngineProc);`;
     pickup:{len:5.2,w:1.84,y0:0.42,y1:1.02,c0:2.05,c1:3.6,cy:1.8,cw:0.92,ly:0.84}
   };
   const SH=[{},{},{},{}];
+  // Low-poly traffic cars: every car is a small mesh (body stations + glasshouse) with flat-shaded faces and
+  // "texture" details laid on the faces (glass, lamps, plates, door lines). Near cars are drawn at half
+  // resolution and scaled up without smoothing, so their pixels match the tree sprites.
+  // st: [z from the rear, width factor, deck height]; gh: glasshouse z (base rear, roof rear, roof front, base front), base/roof width
+  const CARMESH={
+    sedan: {b:0.24,st:[[0.05,0.86,0.9],[0.32,1,0.95],[1.1,1,0.95],[3.3,1,0.93],[4.1,0.97,0.82],[4.46,0.82,0.7]],gh:[0.8,1.42,2.6,3.4],gw:[0.9,0.7],win:[[0.13,0.47],[0.52,0.88]]},
+    hatch: {b:0.24,st:[[0.05,0.88,0.92],[0.28,1,0.95],[2.7,1,0.95],[3.5,0.97,0.84],[3.86,0.84,0.72]],gh:[0.1,0.52,2.1,2.98],gw:[0.91,0.72],win:[[0.12,0.42],[0.47,0.86]]},
+    suv:   {b:0.34,st:[[0.05,0.9,1.06],[0.25,1,1.08],[3.2,1,1.08],[4.2,0.98,1.0],[4.56,0.88,0.88]],gh:[0.1,0.34,2.75,3.45],gw:[0.92,0.8],win:[[0.05,0.29],[0.33,0.6],[0.64,0.93]]},
+    van:   {b:0.28,st:[[0.04,0.93,1.1],[0.18,1,1.12],[3.9,1,1.1],[4.4,0.95,0.98],[4.66,0.88,0.86]],gh:[0.05,0.14,3.45,4.3],gw:[0.95,0.86],win:[[0.05,0.33],[0.37,0.67],[0.71,0.94]]},
+    pickup:{b:0.36,st:[[0.04,0.95,1.0],[0.15,1,1.0],[2.1,1,1.0],[3.9,1,1.02],[4.8,0.97,0.94],[5.16,0.86,0.82]],gh:[2.12,2.28,3.2,3.98],gw:[0.92,0.76],win:[[0.08,0.4],[0.46,0.9]]}
+  };
+  const carCan=document.createElement("canvas"), cc2=carCan.getContext("2d");
+  const CP={}, CPOL=[];
   function drawCar(c,s,x){
-    const D=CARDIM[c.type], hw=D.w/2, z=Math.max(NEAR,s-CAM.s), front=s>=CAM.s+NEAR;
+    const D=CARDIM[c.type], M=CARMESH[c.type], hw=D.w/2, z0=Math.max(NEAR,s-CAM.s), on=!!c.oncoming;
     if(s+D.len<CAM.s+NEAR) return;
-    const sg=segAt(Math.floor((CAM.s+z)/SEG)), L=lightAt(CAM.s+z,z,sg,x).slice(), fg=fogAt(z);
-    const Ls=L.map(v=>v*0.66), Lt=L.map(v=>v*1.12), Ld=L.map(v=>v*0.48);
-    const paint=c.paint, back=shade(paint,L,fg), side=shade(paint,Ls,fg);
-    const paintHi=rgbs(mixc(shadeA(paint,Lt,fg),ENV.hor,0.28*(1-fg)));
-    const paintLo=shade(paint,Ld,fg);
-    const deck=c.type==="pickup"?shade([34,36,40],Ls,fg):paintHi;
-    const glassA=mixc(shadeA([14,20,30],L,fg),ENV.hor,0.3*(1-fg)), glass=rgbs(glassA), glassS=rgbs(glassA.map(v=>v*0.78));
-    // two-layer contact underbody shadow (soft outer + deep inner AO)
-    const sh0=Math.max(s-0.25,CAM.s+NEAR);
-    const a=proj(sh0,x-hw*1.12,0,SH[0]), b=proj(sh0,x+hw*1.12,0,SH[1]), cc=proj(s+D.len+0.1,x+hw*1.12,0,SH[2]), d=proj(s+D.len+0.1,x-hw*1.12,0,SH[3]);
-    quad(a,b,cc,d,"rgba(0,0,0,"+(0.34*(1-fg)).toFixed(2)+")");
-    const a2=proj(Math.max(s,CAM.s+NEAR),x-hw*0.98,0,SH[0]), b2=proj(Math.max(s,CAM.s+NEAR),x+hw*0.98,0,SH[1]), c2=proj(s+D.len,x+hw*0.98,0,SH[2]), d2=proj(s+D.len,x-hw*0.98,0,SH[3]);
-    quad(a2,b2,c2,d2,"rgba(0,0,0,"+(0.42*(1-fg)).toFixed(2)+")");
-    // wheels (rear/front tyres peeking under bumper + side alloys when side shows)
-    const tyre=shade([14,15,18],L,fg), tyreHi=shade([42,44,48],L,fg), rim=shade([168,172,180],L,fg);
-    if(front) for(const sd of [-1,1]){
-      const p=proj(s+0.48,x+sd*(hw-0.24),0,P0), q=proj(s+0.48,x+sd*(hw-0.01),0.6,P1);
-      if(p.ok){ const wx=Math.min(p.x,q.x), ww=Math.abs(q.x-p.x)+1, wh=p.y-q.y;
-        rc.fillStyle=tyre; R(wx,q.y,ww,wh);
-        if(ww>3){ rc.fillStyle=tyreHi; R(wx+1,q.y+wh*0.2,1,wh*0.6); } }
+    const sg=segAt(Math.floor((CAM.s+z0)/SEG)), L=lightAt(CAM.s+z0,z0,sg,x).slice(), fg=fogAt(z0);
+    const scN=CAM.f/z0, fine=scN>16, mid=scN>7;
+    // contact shadow on the road
+    { const n0=Math.max(s-0.12,CAM.s+NEAR), e=s+D.len+0.12;
+      for(const [w,a] of [[1.1,0.3],[0.95,0.45]]) quad(proj(n0,x-hw*w,0,SH[0]),proj(n0,x+hw*w,0,SH[1]),proj(e,x+hw*w,0,SH[2]),proj(e,x-hw*w,0,SH[3]),"rgba(0,0,0,"+(a*(1-fg)).toFixed(2)+")"); }
+    // local (x right, y up, z from the car's rear) -> world; oncoming cars are turned round
+    const wz=on?z=>s+D.len-z:z=>s+z, wx=on?a=>x-a:a=>x+a, ex=CAM.lat, ey=CAM.h, ez=CAM.s;
+    CPOL.length=0; let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;
+    const push=(pts,style)=>{   // clip to the near plane, project, store
+      const v=[]; for(let i=0;i<pts.length;i++){ const a=pts[i], b=pts[(i+1)%pts.length], da=wz(a[2])-ez-NEAR, db=wz(b[2])-ez-NEAR;
+        if(da>=0) v.push(a); if(da>=0!==db>=0){ const t=da/(da-db); v.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]); } }
+      if(v.length<3) return;
+      const o=[]; for(const p of v){ proj(Math.max(wz(p[2]),ez+NEAR),wx(p[0]),p[1],CP); if(!CP.ok) return; o.push(CP.x,CP.y); if(CP.x<bx0)bx0=CP.x; if(CP.x>bx1)bx1=CP.x; if(CP.y<by0)by0=CP.y; if(CP.y>by1)by1=CP.y; }
+      CPOL.push([o,style]);
+    };
+    const col=(c0,k=1)=>rgbs(shadeA(c0,[L[0]*k,L[1]*k,L[2]*k],fg));
+    // outward normal in world axes; returns null when the face looks away from the camera
+    const cz=D.len/2;
+    const facing=(p,cy)=>{ const a=p[0],b=p[1],d=p[p.length-1], ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2], vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
+      let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
+      let mx=0,my=0,mz=0; for(const q of p){ mx+=q[0]; my+=q[1]; mz+=q[2]; } mx/=p.length; my/=p.length; mz/=p.length;
+      if(nx*mx+ny*(my-cy)+nz*(mz-cz)*0.4<0){ nx=-nx; ny=-ny; nz=-nz; }
+      if(on){ nx=-nx; nz=-nz; }
+      return nx*(ex-wx(mx))+ny*(ey-my)+nz*(ez-wz(mz))>0?[nx,ny,nz]:null; };
+    const lit=n=>0.62+0.44*Math.max(0,-0.35*n[0]+0.8*n[1]-0.48*n[2]);
+    const face=(p,c0,gl,cy=0.6)=>{ const n=facing(p,cy); if(!n) return null; const k=lit(n); let q=shadeA(c0,[L[0]*k,L[1]*k,L[2]*k],fg); if(gl) q=mixc(q,ENV.hor,gl*Math.max(0,n[1])*(1-fg)); push(p,rgbs(q)); return p; };
+    // detail on a quad face: a=(0,0) b=(1,0) c=(1,1) d=(0,1)
+    const uv=(p,u,v)=>{ const r=[0,0,0]; for(let i=0;i<3;i++) r[i]=(p[0][i]*(1-u)+p[1][i]*u)*(1-v)+(p[3][i]*(1-u)+p[2][i]*u)*v; return r; };
+    const decal=(p,u0,v0,u1,v1,st)=>push([uv(p,u0,v0),uv(p,u1,v0),uv(p,u1,v1),uv(p,u0,v1)],st);
+    const paint=c.paint, T=[15,16,19], glassD=mixc(shadeA([20,28,40],L,fg),ENV.hor,0.16*(1-fg)), glassH=rgbs(mixc(glassD,ENV.hor,0.34*(1-fg))), glass=rgbs(glassD);
+    const glint="rgba(225,238,255,"+(0.2*(1-fg)*(1-0.6*ENV.night)).toFixed(2)+")";
+    const S0=M.st, n=S0.length, yb=M.b, ym=y=>yb+(y-yb)*0.5;
+    const mirrors=()=>{ const z=M.gh[3]-0.32, y=S0[1][2]+0.03; for(const sd of [-1,1]){ const a=sd*(hw-0.02), b=sd*(hw+0.2); push([[a,y,z],[b,y,z],[b,y+0.13,z],[a,y+0.13,z]],col(paint,on?0.95:0.6));
+      if(!on) push([[a+sd*0.05,y+0.02,z-0.01],[b-sd*0.02,y+0.02,z-0.01],[b-sd*0.02,y+0.11,z-0.01],[a+sd*0.05,y+0.11,z-0.01]],glassH); } };
+    if(!on&&mid) mirrors();   // from behind they sit beyond the body, so they go first
+    // tyres seen under the bumpers
+    for(const zz of [0.62,D.len-0.62]) for(const sd of [-1,1]){ const a=sd*(hw-0.24), b=sd*(hw-0.03); push([[a,0,zz],[b,0,zz],[b,0.42,zz],[a,0.42,zz]],col(T)); }
+    push([[-hw*0.9,yb-0.08,0.5],[hw*0.9,yb-0.08,0.5],[hw*0.9,yb+0.1,0.5],[-hw*0.9,yb+0.1,0.5]],col([8,9,11]));
+    // decks (boot, bonnet, bed)
+    for(let i=0;i<n-1;i++){ const a=S0[i], b=S0[i+1]; const p=face([[-a[1]*hw*0.95,a[2],a[0]],[a[1]*hw*0.95,a[2],a[0]],[b[1]*hw*0.95,b[2],b[0]],[-b[1]*hw*0.95,b[2],b[0]]],paint,0.35);
+      if(p&&c.type==="pickup"&&i===1) decal(p,0.07,0.03,0.93,0.97,col([26,28,32],0.8)); }
+    // body sides: lower band, upper band with a shoulder
+    let sideVis=0;
+    for(const sd of [-1,1]) for(let i=0;i<n-1;i++){ const a=S0[i], b=S0[i+1], ax=sd*a[1]*hw, bx=sd*b[1]*hw;
+      const lo=face([[ax*0.97,yb,a[0]],[bx*0.97,yb,b[0]],[bx,ym(b[2]),b[0]],[ax,ym(a[2]),a[0]]],paint.map(v=>v*0.82));
+      if(lo){ if(b[0]-a[0]>0.7) sideVis=sd; decal(lo,0,0,1,0.2,col([22,24,28])); }
+      face([[ax,ym(a[2]),a[0]],[bx,ym(b[2]),b[0]],[bx*0.95,b[2],b[0]],[ax*0.95,a[2],a[0]]],paint,0.5); }
+    // wheels, arches, doors, handles
+    if(sideVis&&mid){ const sd=sideVis, X=sd*(hw+0.005), belt=S0[1][2], ring=(zz,yy,r,st,m=10,X2=X)=>{ const v=[]; for(let i=0;i<m;i++){ const t=i/m*Math.PI*2+0.31; v.push([X2,yy+Math.sin(t)*r,zz+Math.cos(t)*r]); } push(v,st); };
+      const ln=(za,ya,zb,yb2,st)=>push([[X,ya,za],[X,ya,zb],[X,yb2,zb],[X,yb2,za]],st), gap="rgba(0,0,0,.4)";
+      for(const zz of [0.85,D.len-0.85]){ const r=M.b>0.3?0.36:0.31, arch=[]; for(let i=0;i<=8;i++){ const t=i/8*Math.PI; arch.push([X,r+Math.sin(t)*(r+0.07),zz+Math.cos(t)*(r+0.07)]); } arch.push([X,yb,zz-r-0.07],[X,yb,zz+r+0.07]); push(arch,col([10,11,13]));
+        ring(zz,r,r,col(T)); ring(zz,r,r*0.64,col([176,182,192],0.95)); 
+        if(fine) for(let k=0;k<5;k++){ const t=(on?-1:1)*-c.pos/r+k*1.2566, cs=Math.cos(t), sn=Math.sin(t), q=(d,w)=>[X,r+sn*d+cs*w,zz+cs*d-sn*w]; push([q(r*0.2,r*0.05),q(r*0.58,r*0.15),q(r*0.58,-r*0.15),q(r*0.2,-r*0.05)],col([40,43,50])); } }
+      if(fine){ const g=M.gh, m=(g[0]+g[3])/2; if(c.type==="pickup") ln(g[0],yb+0.12,g[0]+0.025,belt-0.03,gap); else ln(m-0.35,yb+0.12,m-0.325,belt-0.03,gap);
+        ln(g[3]-0.45,yb+0.12,g[3]-0.425,belt-0.03,gap); ln(0.45,belt-0.13,D.len-0.55,belt-0.115,"rgba(255,255,255,"+(0.22*(1-fg)*(1-0.7*ENV.night)).toFixed(2)+")"); ln(m-0.2,belt-0.2,m-0.02,belt-0.16,col([30,32,36])); }
     }
-    const showL=CAM.lat<x-hw, showR=CAM.lat>x+hw;
-    // lower body sides + hood/roof deck
-    box(s,s+D.len,x-hw,x+hw,D.y0,D.y1,null,side,deck);
-    if(showL||showR){
-      const sx=showL?x-hw:x+hw;
-      // side body beltline crease highlight
-      const bl0=proj(Math.max(s,CAM.s+NEAR),sx,D.y1-0.08,P0), bl1=proj(s+D.len,sx,D.y1-0.08,P1);
-      if(bl0.ok&&bl1.ok){ rc.fillStyle=paintHi; R(Math.min(bl0.x,bl1.x),Math.min(bl0.y,bl1.y),Math.abs(bl1.x-bl0.x),1); }
-      for(const ws of [0.85,D.len-0.85]){ if(s+ws<CAM.s+NEAR) continue; const p=proj(s+ws,sx,0.32,P0); if(!p.ok) continue;
-        rc.fillStyle=tyre; blob(p.x,p.y,Math.max(1.2,0.31*p.sc));
-        rc.fillStyle=rim; blob(p.x,p.y,Math.max(0.6,0.17*p.sc));
-        rc.fillStyle=tyre; blob(p.x,p.y,Math.max(0.4,0.06*p.sc)); }
-    }
-    // tapered trapezoid greenhouse (GT2/PSP slanted C/A-pillars + reflective glass + side mirrors)
-    let win=null;
-    if(D.cy>0){
-      const cw=hw*D.cw, c0=c.oncoming?(D.len-D.c1):D.c0, c1=c.oncoming?(D.len-D.c0):D.c1;
-      box(s+c0,s+c1,x-cw*0.92,x+cw*0.92,D.y1,D.cy,null,glassS,deck);
-      // wing mirrors sticking out at door level
-      const ms=s+(c.oncoming?c0+0.2:c1-0.35);
-      if(ms>=CAM.s+NEAR){
-        for(const sd of [-1,1]){
-          const mp=proj(ms,x+sd*(hw+0.11),D.y1+0.07,P0);
-          if(mp.ok && mp.sc>4){ rc.fillStyle=back; R(mp.x-0.08*mp.sc,mp.y-0.06*mp.sc,Math.max(1.5,0.16*mp.sc),Math.max(1,0.1*mp.sc)); }
-        }
+    // ends: bumper below, panel above
+    const end=(i,fr)=>{ const e=S0[i], w=e[1]*hw, zb=e[0]+(fr?0.04:-0.05), yt=yb+0.24;
+      const bm=face([[-w,yb-0.04,zb],[w,yb-0.04,zb],[w*1.01,yt,zb],[-w*1.01,yt,zb]],paint.map(v=>v*0.86));
+      const pn=face([[-w,yt,e[0]],[w,yt,e[0]],[w*0.95,e[2],e[0]+(fr?-0.04:0.05)],[-w*0.95,e[2],e[0]+(fr?-0.04:0.05)]],paint);
+      return bm&&pn?{bm,pn,w,yt,top:e[2],z:zb}:null; };
+    const E=end(on?n-1:0,on), glows=[];
+    if(E){ const h=E.top-E.yt, V=y=>clamp((y-E.yt)/h,0,1), U=m=>clamp(0.5+m/(2*E.w),0,1), lf=fg*0.25;
+      const wp=(m,y)=>{ proj(Math.max(on?s:s,ez+NEAR),wx(m),y,CP); return [CP.x,CP.y,CP.sc]; };
+      decal(E.bm,0.02,0,0.98,0.42,col([24,26,30]));
+      if(on){
+        decal(E.pn,0.3,0.3,0.7,0.72,col([14,16,20])); if(fine) decal(E.pn,0.32,0.48,0.68,0.55,col([150,156,166]));
+        if(mid) decal(E.bm,U(-0.24),0.5,U(0.24),0.92,col([226,226,218]));
+        const hc=c.hid?[226,240,255]:[255,238,200], lampOn=ENV.night>0.2||road.rain>0.3||road.tunnel>0.5, y=E.yt+h*0.55;
+        for(const sd of [-1,1]){ const a=U(sd*(E.w-0.03)), b=U(sd*(E.w-0.35)), u0=Math.min(a,b), u1=Math.max(a,b);
+          decal(E.pn,u0,0.26,u1,0.84,col([70,76,86])); decal(E.pn,u0+0.012,0.33,u1-0.012,0.77,emis(lampOn?hc:mixc([170,180,192],hc,0.35),lf+(lampOn?0:0.1)));
+          if(mid) decal(E.pn,sd>0?u1-0.03:u0,0.3,sd>0?u1:u0+0.03,0.8,col([240,140,40]));
+          if(lampOn) glows.push([wp(sd*(E.w-0.19),y),1.15,c.hid?[185,215,255]:[255,222,155],(0.35+0.55*ENV.night)*(1-lf)]); }
+      } else {
+        const lightsOn=ENV.night>0.2||road.rain>0.3||road.tunnel>0.5, br=c.braking, lvl=br?1:lightsOn?0.58:0.16;
+        if(fine){ decal(E.pn,0.1,0.9,0.9,0.94,"rgba(0,0,0,.35)"); decal(E.bm,0.02,0.86,0.98,0.93,"rgba(0,0,0,.3)"); decal(E.bm,0.76,0.08,0.84,0.34,col([178,184,194])); }
+        const py=c.type==="suv"||c.type==="van"?0.3:0.14; decal(E.pn,U(-0.29),py-0.03,U(0.29),py+0.29,"rgba(0,0,0,.45)");
+        decal(E.pn,U(-0.25),py,U(0.25),py+0.25,ENV.night>0.3?emis([226,226,212],fg):col([232,232,224])); if(fine) decal(E.pn,U(-0.18),py+0.08,U(0.18),py+0.17,col([40,44,54]));
+        const style=c.style===4&&c.type!=="suv"&&c.type!=="van"?0:c.style, k=E.w/0.93, ly=Math.min(D.ly,E.top-0.16);
+        const red=br?emis([255,62,50],lf):lightsOn?emis([222,28,26],lf):col([168,24,28],1.05);
+        for(const q of LIGHTS[style]){ let y1=ly-q[1]+(style===4?-0.1:0), y0=y1-q[3]; y1=Math.min(y1,E.top-0.03); y0=Math.max(y0,E.yt+0.02); if(y1-y0<0.03) continue;
+          const u0=U(q[0]*k), u1=U((q[0]+q[2])*k); if(fine) decal(E.pn,u0-0.01,V(y0)-0.04,u1+0.01,V(y1)+0.04,col([30,14,16])); decal(E.pn,u0,V(y0),u1,V(y1),red);
+          if(br) decal(E.pn,lerp(u0,u1,0.25),lerp(V(y0),V(y1),0.3),lerp(u0,u1,0.75),lerp(V(y0),V(y1),0.7),emis([255,200,180],lf));
+          if(lvl>0.3) glows.push([wp((q[0]+q[2]/2)*k,(y0+y1)/2),br?0.95:0.55,[255,40,30],(br?0.78:0.42)*(1-lf)*(0.42+0.58*ENV.night)]); }
+        if(c.tx!=null&&ui.blink){ const sd=c.tx>c.x?1:-1, a=U(sd*(E.w-0.02)), b=U(sd*(E.w-0.2)); decal(E.pn,Math.min(a,b),V(ly-0.26),Math.max(a,b),V(ly-0.15),emis([255,180,30],lf)); glows.push([wp(sd*(E.w-0.1),ly-0.2),0.5,[255,165,20],0.65*(1-lf)]); }
       }
-      if(s+c0>=CAM.s+NEAR){
-        const bL=proj(s+c0,x-hw*0.94,D.y1,P0), bR=proj(s+c0,x+hw*0.94,D.y1,P1);
-        const tL=proj(s+c0+0.18,x-cw*0.88,D.cy,P2), tR=proj(s+c0+0.18,x+cw*0.88,D.cy,P3);
-        if(bL.ok&&bR.ok&&tL.ok&&tR.ok){
-          // painted pillar shell trapezoid
-          quad(bL,bR,tR,tL,back);
-          // inset glass trapezoid
-          const pw=Math.max(1,0.11*bL.sc), ph=Math.max(1,0.05*bL.sc);
-          const gBL={ok:true,x:bL.x+pw,y:bL.y-ph}, gBR={ok:true,x:bR.x-pw,y:bR.y-ph};
-          const gTL={ok:true,x:tL.x+pw*0.9,y:tL.y+ph}, gTR={ok:true,x:tR.x-pw*0.9,y:tR.y+ph};
-          const gg=rc.createLinearGradient(0,gTL.y,0,gBL.y);
-          gg.addColorStop(0,rgbs(mixc(glassA,ENV.hor,0.38)));
-          gg.addColorStop(0.45,glass);
-          gg.addColorStop(1,rgbs(glassA.map(v=>v*0.62)));
-          quad(gBL,gBR,gTR,gTL,gg);
-          // diagonal sky reflection glint across glass
-          const gx0=gTL.x+(gTR.x-gTL.x)*0.12, gx1=gTL.x+(gTR.x-gTL.x)*0.34;
-          quad({ok:true,x:gx0,y:gBL.y},{ok:true,x:gx0+(gx1-gx0)*0.45,y:gBL.y},{ok:true,x:gx1,y:gTL.y},{ok:true,x:gx0+(gx1-gx0)*0.35,y:gTL.y},"rgba(220,238,255,"+(0.16*(1-fg)).toFixed(2)+")");
-          // roof highlight line
-          rc.fillStyle=paintHi; R(tL.x,tL.y,tR.x-tL.x,1);
-          win={x:tL.x,y:tL.y,w:tR.x-tL.x,h:bL.y-tL.y,sc:bL.sc};
-        }
-      }
+      E.wp=wp;
     }
-    if(!front) return;
-    const p0=proj(s,x-hw,D.y0,P0), p1=proj(s,x+hw,D.y1,P1);
-    if(!p0.ok||!p1.ok) return;
-    const sc=p0.sc, bx=p0.x, by=p1.y, bw=p1.x-p0.x, bh=p0.y-p1.y;
-    // metallic vertical body shading gradient (GT2/GT-PSP horizon reflection band)
-    const bg=rc.createLinearGradient(0,by,0,p0.y);
-    bg.addColorStop(0,paintHi);
-    bg.addColorStop(0.18,back);
-    bg.addColorStop(0.46,rgbs(mixc(shadeA(paint,Lt,fg),[255,255,255],0.12*(1-fg))));
-    bg.addColorStop(0.72,back);
-    bg.addColorStop(1,paintLo);
-    rc.fillStyle=bg; R(bx,by,bw,bh);
-    if(D.cy===0){
-      const vy=proj(s,x,1.85,P2).y;
-      rc.fillStyle=glass; R(bx+0.14*sc,vy,bw-0.28*sc,0.58*sc);
-      rc.fillStyle="rgba(220,238,255,"+(0.15*(1-fg)).toFixed(2)+")"; R(bx+0.2*sc,vy+1,(bw-0.4*sc)*0.32,Math.max(1,0.12*sc));
+    // glasshouse
+    { const g=M.gh, yAt=z=>{ let i=0; while(i<n-2&&S0[i+1][0]<z) i++; const a=S0[i], b=S0[i+1]; return lerp(a[2],b[2],clamp((z-a[0])/(b[0]-a[0]),0,1))-0.01; };
+      const cy=D.cy||1.95, w0=hw*M.gw[0], w1=hw*M.gw[1], ya=yAt(g[0]), yd=yAt(g[3]), mc=(ya+cy)/2-0.2;
+      for(const sd of [-1,1]){ const p=face([[sd*w0,ya,g[0]],[sd*w0,yd,g[3]],[sd*w1,cy,g[2]],[sd*w1,cy,g[1]]],paint,0.4,mc);
+        if(p) for(const q of M.win){ decal(p,q[0],0.1,q[1],0.86,glass); decal(p,q[0],0.52,q[1],0.86,glassH); } }
+      const ends=[[g[0],ya,g[1]],[g[3],yd,g[2]]]; if(on) ends.reverse();
+      for(const e of ends){ const p=face([[-w0,e[1],e[0]],[w0,e[1],e[0]],[w1,cy,e[2]],[-w1,cy,e[2]]],paint,0.3,mc);
+        if(p){ decal(p,0.07,0.1,0.93,0.9,glass); decal(p,0.07,0.55,0.93,0.9,glassH); if(mid){ push([uv(p,0.16,0.1),uv(p,0.3,0.1),uv(p,0.46,0.9),uv(p,0.32,0.9)],glint);
+          if(!on&&c.braking) decal(p,0.38,0.84,0.62,0.92,emis([255,70,60],fg*0.25)); } } }
+      face([[-w1,cy,g[1]],[w1,cy,g[1]],[w1,cy,g[2]],[-w1,cy,g[2]]],paint,0.45,mc);
+      if(on&&mid) mirrors();
+      if(c.spoiler&&!on&&c.type!=="van"&&mid){ const y=S0[0][2]+0.17, w=hw*0.84; for(const sd of [-1,1]) push([[sd*w*0.8,y-0.18,0.16],[sd*w*0.72,y-0.18,0.16],[sd*w*0.72,y,0.16],[sd*w*0.8,y,0.16]],col(paint,0.5));
+        push([[-w,y,0.05],[w,y,0.05],[w,y+0.05,0.32],[-w,y+0.05,0.32]],col(paint,1.05)); push([[-w,y-0.045,0.05],[w,y-0.045,0.05],[w,y,0.05],[-w,y,0.05]],col(paint,0.7)); }
     }
-    // lower bumper + dark diffuser valence
-    const bmpH=Math.max(1,0.22*sc);
-    rc.fillStyle=shade([30,32,38],L,fg); R(bx,p0.y-bmpH,bw,bmpH);
-    rc.fillStyle=shade([14,15,18],L,fg); R(bx+bw*0.14,p0.y-bmpH*0.52,bw*0.72,bmpH*0.52);
-    // crisp top deck bevel highlight
-    rc.fillStyle=rgbs(mixc(shadeA(paint,Lt,fg),[255,255,255],0.24*(1-fg))); R(bx,by,bw,1);
-
-    if(c.oncoming){
-      // ---- FRONT-FACING ONCOMING CAR: grille, air dam, dual headlights + halos + wet road reflections
-      if(sc>3){
-        // front grille + chrome trim bar
-        const gy=by+bh*0.24, gh=Math.max(1,bh*0.22), gw=bw*0.44, gx=bx+(bw-gw)*0.5;
-        rc.fillStyle=shade([16,18,22],L,fg); R(gx,gy,gw,gh);
-        rc.fillStyle=shade([150,156,166],L,fg); R(gx+1,gy+gh*0.45,gw-2,Math.max(1,0.03*sc));
-        // front plate
-        const pl=proj(s,x-0.24,0.48,P2);
-        if(sc>5){ rc.fillStyle=shade([228,228,220],L,fg); R(pl.x,pl.y,0.48*sc,0.12*sc); }
-      }
-      const hy=by+bh*0.2, hwL=Math.max(1.5,0.24*sc), hhL=Math.max(1.2,0.13*sc), lf=fg*0.22;
-      const hCol=c.hid?[225,240,255]:[255,236,190];
-      const hHalo=c.hid?[180,215,255]:[255,220,150];
-      for(const sd of [-1,1]){
-        const hx=sd<0?bx+bw*0.06:bx+bw*0.94-hwL;
-        rc.fillStyle=emis(hCol,lf); R(hx,hy,hwL,hhL);
-        halo(hx+hwL*0.5,hy+hhL*0.5,Math.max(3,1.25*sc),hHalo,(0.55+0.4*ENV.night)*(1-lf));
-        if(road.wet>0.18){ rc.fillStyle=rgbs(hHalo,0.28*road.wet*(1-lf)); R(hx,p0.y+0.04*sc,hwL,Math.max(2,1.1*sc)); }
-      }
-      return;
+    // rasterise: half resolution up close, one to one further away
+    const q=scN>34?0.5:1, X0=Math.max(-4,Math.floor(bx0/2)*2-2), Y0=Math.max(-ROFF,Math.floor(by0/2)*2-2), X1=Math.min(RW+4,Math.ceil(bx1)+2), Y1=Math.min(CLIP,Math.ceil(by1)+2);
+    if(X1>X0&&Y1>Y0&&CPOL.length){
+      const W=Math.ceil((X1-X0)*q), H=Math.ceil((Y1-Y0)*q);
+      if(carCan.width<W||carCan.height<H){ carCan.width=Math.max(carCan.width,W); carCan.height=Math.max(carCan.height,H); }
+      cc2.setTransform(1,0,0,1,0,0); cc2.clearRect(0,0,W+1,H+1); cc2.setTransform(q,0,0,q,-X0*q,-Y0*q); cc2.lineWidth=0.7; cc2.lineJoin="round";
+      for(const [o,st] of CPOL){ cc2.fillStyle=st; cc2.beginPath(); cc2.moveTo(o[0],o[1]); for(let i=2;i<o.length;i+=2) cc2.lineTo(o[i],o[i+1]); cc2.closePath(); cc2.fill(); if(st[3]!=="a"){ cc2.strokeStyle=st; cc2.stroke(); } }
+      const sm=rc.imageSmoothingEnabled; rc.imageSmoothingEnabled=false; rc.save(); rc.beginPath(); rc.rect(0,-ROFF,RW,CLIP+ROFF); rc.clip(); rc.drawImage(carCan,0,0,W,H,X0,Y0,W/q,H/q); rc.restore(); rc.imageSmoothingEnabled=sm;
     }
-
-    // ---- REAR-FACING SAME-DIRECTION CAR: spoiler, trunk seam, exhaust, plate, tail-lights & yield signal
-    if(c.spoiler && sc>4 && D.cy>0){
-      const spY=by-Math.max(1,0.09*sc);
-      rc.fillStyle=paintLo; R(bx+bw*0.14,spY,Math.max(1,0.05*sc),by-spY); R(bx+bw*0.86-Math.max(1,0.05*sc),spY,Math.max(1,0.05*sc),by-spY);
-      rc.fillStyle=paintHi; R(bx+bw*0.06,spY,bw*0.88,Math.max(1,0.045*sc));
-    }
-    // trunk lid panel seam + chrome exhaust tip
-    if(sc>7){
-      rc.fillStyle="rgba(0,0,0,.32)"; R(bx+bw*0.14,by+bh*0.56,bw*0.72,1);
-      rc.fillStyle=shade([185,190,198],L,fg);
-      R(bx+bw*0.74,p0.y-bmpH*0.42,Math.max(1.5,0.11*sc),Math.max(1,0.07*sc));
-      if(c.spoiler) R(bx+bw*0.2,p0.y-bmpH*0.42,Math.max(1.5,0.11*sc),Math.max(1,0.07*sc));
-    }
-    // recessed Thai licence plate + night plate lamp
-    const pl=proj(s,x-0.26,0.56,P2);
-    if(sc>4){
-      rc.fillStyle="rgba(0,0,0,.38)"; R(pl.x-1,pl.y-1,0.52*sc+2,0.13*sc+2);
-      rc.fillStyle=ENV.head||ENV.night>0.3?emis([230,230,216],fg):shade([232,232,224],L,fg); R(pl.x,pl.y,0.52*sc,0.13*sc);
-      if(sc>12){ rc.fillStyle=shade([28,30,36],ONE,fg); R(pl.x+0.06*sc,pl.y+0.04*sc,0.4*sc,Math.max(1,0.04*sc)); }
-    }
-    // multi-element tail lights + reverse accent + blinking amber yield turn signal
-    const lineY=proj(s,x,D.ly,P3).y, braking=c.braking;
-    const lightsOn=ENV.night>0.2||road.rain>0.3||road.tunnel>0.5;
-    const lf=fg*0.28, k=D.w/1.8;
-    for(const Lr of LIGHTS[c.style]){
-      const lx=x+Lr[0]*k, lw=Lr[2]*k, q=proj(s,lx,0,P2);
-      const X=q.x, Y=lineY+Lr[1]*sc, W=lw*sc, H=Lr[3]*sc;
-      const on=braking?1:lightsOn?0.58:0.16;
-      // dark smoked housing bezel
-      if(sc>6){ rc.fillStyle=shade([22,10,12],L,fg); R(X-1,Y-1,W+2,H+2); }
-      rc.fillStyle=braking?emis([255,64,52],lf):on>0.3?emis([220,26,26],lf):shade([150,24,28],L,fg); R(X,Y,W,H);
-      if(braking && W>3){ rc.fillStyle=emis([255,190,170],lf); R(X+W*0.2,Y+H*0.25,W*0.6,Math.max(1,H*0.4)); }
-      if(on>0.3){ halo(X+W/2,Y+H/2,Math.max(2,(braking?0.95:0.55)*sc),[255,40,30],(braking?0.78:0.42)*(1-lf)*(0.42+0.58*ENV.night));
-        if(road.wet>0.2){ rc.fillStyle="rgba(255,40,30,"+(0.24*road.wet*(1-lf)).toFixed(2)+")"; R(X,p0.y+0.05*sc,Math.max(1,W),Math.max(2,(0.25+0.6*on)*sc)); } }
-    }
-    // blinking amber turn signal when yielding to horn or high beams
-    if(c.tx!=null && ui.blink){
-      const sideSig=c.tx>c.x?1:-1;
-      const sx2=sideSig<0?bx+bw*0.05:bx+bw*0.85, sw2=Math.max(1.5,0.14*sc);
-      rc.fillStyle=emis([255,180,30],lf); R(sx2,lineY+0.02*sc,sw2,Math.max(1.2,0.09*sc));
-      halo(sx2+sw2*0.5,lineY+0.06*sc,Math.max(2,0.5*sc),[255,165,20],0.65*(1-lf));
-    }
-    if(braking && win){ rc.fillStyle=emis([255,80,70],lf); R(win.x+win.w*0.32,win.y+1,win.w*0.36,Math.max(1,0.05*win.sc)); }
+    if(s>=CAM.s+NEAR) for(const [p,r,k,a] of glows){ halo(p[0],p[1],Math.max(2,r*p[2]),k,a);
+      if(road.wet>0.2){ const by=E.wp(0,0)[1]; rc.fillStyle=rgbs(k,0.24*road.wet); R(p[0]-0.12*p[2],by+0.05*p[2],0.24*p[2],Math.max(2,0.8*p[2])); } }
   }
 
   /* ============================== MOCHI ==============================
@@ -3572,7 +3535,10 @@ registerProcessor('engine-synth', EngineProc);`;
   const BAY_LAMP=[[15,197],[27,203],[62,202],[100,217],[116,262],[46,246],[33,241],[14,234]];
   const BAY_KEEP=[BAY_ENG,BAY_LAMP,BAY_LAMP.map(p=>[480-p[0],p[1]]),             // not body colour: engine, lamps, strut brace, glass and cowl, washer bottles
     [[136,111],[184,103],[299,103],[343,112],[343,120],[298,112],[185,112],[136,120]],
-    [[90,53],[125,42],[170,35],[240,30],[310,35],[355,42],[391,53],[396,77],[78,77]], [[318,92],[346,92],[346,114],[318,114]],[[178,184],[236,178],[238,196],[180,208]]];
+    [[96,54],[125,42],[170,35],[240,30],[310,35],[355,42],[384,54],[378,78],[102,78]],[[359,89],[373,89],[373,107],[359,107]], [[318,92],[346,92],[346,114],[318,114]],[[178,184],[236,178],[238,196],[180,208]]];
+  // the wings mirror the scenery in greens and greys, so there the whole area is body colour
+  const BAY_WING=[[82,56],[67,80],[55,102],[40,122],[27,135],[18,150],[13,167],[10,187],[8,209],[8,250],[15,238],[13,212],[17,197],[31,206],[34,185],[40,162],[48,137],[60,112],[72,88],[87,58]];
+  const BAY_WINGS=[BAY_WING,BAY_WING.map(p=>[480-p[0],p[1]])], BAY_BOTTLE=[[401,146],[419,146],[420,164],[431,171],[431,182],[427,192],[399,194],[399,164]];
   function bayIn(q,x,y){ let r=false; for(let i=0,j=q.length-1;i<q.length;j=i++) if((q[i][1]>y)!==(q[j][1]>y)&&x<(q[j][0]-q[i][0])*(y-q[i][1])/(q[j][1]-q[i][1])+q[i][0]) r=!r; return r; }
   function bayCanvas(w,h){ const c=document.createElement("canvas"); c.width=w; c.height=h; return c; }
   function bayLayer(poly){
@@ -3589,8 +3555,8 @@ registerProcessor('engine-synth', EngineProc);`;
       const P=(HOOD_PAINTS[bay.paint]||HOOD_PAINTS[0]).c, im=g.getImageData(0,0,480,270), d=im.data;
       for(let y=0;y<270;y++) for(let x=0;x<480;x++){
         const i=(y*480+x)*4, r=d[i], gg=d[i+1], b=d[i+2], l=r*0.3+gg*0.55+b*0.15;
-        const m=clamp((b-r-7)/11,0,1);
-        if(m<=0||gg-r>30||BAY_KEEP.some(q=>bayIn(q,x,y))) continue;
+        const wing=(x<90||x>390)&&y>54&&BAY_WINGS.some(q=>bayIn(q,x+0.5,y+0.5)), m=wing?1:clamp((b-r-7)/11,0,1);
+        if(m<=0||wing&&l>92&&Math.abs(b-r)<10||!wing&&(gg-r>30||l>46&&bayIn(BAY_BOTTLE,x,y)||BAY_KEEP.some(q=>bayIn(q,x,y)))) continue;
         const k=Math.pow(clamp(l/118,0,1.25),0.85);
         for(let n=0;n<3;n++) d[i+n]=lerp(d[i+n],Math.min(255,P[n]*k+(k>1?(k-1)*120:0)),m);
       }
@@ -4391,29 +4357,27 @@ registerProcessor('engine-synth', EngineProc);`;
   }
 
   // ---- drawing
+  // The car's own bonnet, seen over the dash: a solid crowned panel across the car's full width.
   function ckHood(){
     const HP=HOOD_PAINTS[ui.paint||0]||HOOD_PAINTS[0], sg=road.csg||segAt(Math.floor(road.pos/SEG));
-    const Lr=lightAt(road.pos+1.6,1.6,sg), L=[Math.max(Lr[0],0.18),Math.max(Lr[1],0.18),Math.max(Lr[2],0.2)];
-    const fl=EYE(2.35,-0.37-0.76,-0.43), fr=EYE(2.35,-0.37+0.76,-0.43), cl=EYE(1.0,-0.37-0.74,-0.31), cr2=EYE(1.0,-0.37+0.74,-0.31);
-    const sky=sg.tun?[150,110,70]:mixc(ENV.hor,ENV.mid,0.3);
-    const g=ck.createLinearGradient(0,fl[1],0,cl[1]);
-    const base=HP.c.map((c,i)=>c*L[i]*0.86);
-    g.addColorStop(0,rgbs(mixc(base,sky.map((c,i)=>c*Math.min(1,L[i]*1.1)),0.38*HP.spec*2)));
-    g.addColorStop(0.5,rgbs(base));
-    g.addColorStop(1,rgbs(base.map(c=>c*0.72)));
-    ck.fillStyle=g; ck.beginPath();
-    const mid=EYE(2.32,-0.37,-0.415);
-    ck.moveTo(fl[0],fl[1]); ck.quadraticCurveTo(mid[0],mid[1]-3,fr[0],fr[1]); ck.lineTo(cr2[0],cr2[1]); ck.lineTo(cl[0],cl[1]); ck.closePath(); ck.fill();
-    if(HP.carbon){ ck.save(); ck.clip(); ck.globalAlpha=0.25; ck.fillStyle=grain; ck.fillRect(0,fl[1]-4,CW,cl[1]-fl[1]+8); ck.restore(); }
-    // leading edge and the power bulge lines, all running to the vanishing point
-    ck.strokeStyle=rgbs(mixc(base,[255,255,255],0.35),0.55); ck.lineWidth=1;
-    ck.beginPath(); ck.moveTo(fl[0],fl[1]); ck.quadraticCurveTo(mid[0],mid[1]-3,fr[0],fr[1]); ck.stroke();
-    for(const off of [-0.3,0.3]){ const a=EYE(2.33,-0.37+off,-0.425), b=EYE(1.0,-0.37+off*1.1,-0.31);
-      ck.strokeStyle=rgbs(base.map(c=>Math.min(255,c*1.2)),0.6); ck.beginPath(); ck.moveTo(a[0],a[1]); ck.lineTo(b[0],b[1]); ck.stroke();
-      ck.strokeStyle="rgba(0,0,0,.25)"; ck.beginPath(); ck.moveTo(a[0]+(off<0?-1:1),a[1]); ck.lineTo(b[0]+(off<0?-1:1),b[1]); ck.stroke(); }
-    // sweeping lamp / tunnel light reflection on the hood
-    if(ENV.lamps||sg.tun){ const ph=(road.pos*(sg.tun?0.125:0.035))%1, y=lerp(cl[1],fl[1],ph);
-      ck.fillStyle=sg.tun?"rgba(255,190,110,.18)":"rgba(255,205,140,.12)"; ck.fillRect(lerp(cl[0],fl[0],ph)+40,y,lerp(cr2[0],fr[0],ph)-lerp(cl[0],fl[0],ph)-80,2); }
+    const Lr=lightAt(road.pos+1.6,1.6,sg), base=HP.c.map((c,i)=>clamp(c*Math.max(ENV.amb[i]*(sg.tun?0.4:1),Lr[i]*0.4,i===2?0.2:0.17)*0.9,0,255));
+    const sky=sg.tun?[150,110,70]:mixc(ENV.hor,ENV.mid,0.35), hi=mixc(base,sky,0.3+HP.spec*0.35), dk=base.map(c=>c*0.5);
+    const line=(x0,y0,cx,cy,x1,y1,c,w=1)=>{ ck.strokeStyle=c; ck.lineWidth=w; ck.beginPath(); ck.moveTo(x0,y0); ck.quadraticCurveTo(cx,cy,x1,y1); ck.stroke(); };
+    ck.save(); ck.beginPath(); ck.moveTo(120,240); ck.quadraticCurveTo(176,217,262,207); ck.quadraticCurveTo(415,197,566,207); ck.quadraticCurveTo(640,216,690,240); ck.closePath();
+    const g=ck.createLinearGradient(0,201,0,234); g.addColorStop(0,rgbs(hi)); g.addColorStop(0.22,rgbs(mixc(base,hi,0.45))); g.addColorStop(0.55,rgbs(base)); g.addColorStop(1,rgbs(mixc(base,dk,0.6)));
+    ck.fillStyle=g; ck.fill(); ck.clip();
+    // left wing: its own plane, a little lighter, split off by the shut line
+    ck.fillStyle=rgbs(hi,0.45); ck.beginPath(); ck.moveTo(120,240); ck.quadraticCurveTo(176,217,262,206); ck.lineTo(274,206); ck.quadraticCurveTo(212,218,176,240); ck.closePath(); ck.fill();
+    line(278,205,216,217,182,240,rgbs(dk.map(c=>c*0.6)),1.6); line(281,205,220,217,186,240,rgbs(hi,0.7));
+    line(552,205,606,215,634,240,rgbs(dk.map(c=>c*0.6)),1.6);
+    // power bulge
+    ck.fillStyle=rgbs(hi,0.22); ck.beginPath(); ck.moveTo(364,200); ck.lineTo(470,200); ck.lineTo(500,240); ck.lineTo(318,240); ck.closePath(); ck.fill();
+    line(364,200,342,217,318,240,rgbs(mixc(hi,[255,255,255],0.25),0.6)); line(470,200,484,217,500,240,rgbs(dk,0.7));
+    if(HP.carbon){ ck.globalAlpha=0.6; ck.fillStyle=grain; ck.fillRect(110,196,590,46); ck.globalAlpha=1; }
+    for(const x of [330,452]){ ck.fillStyle=rgbs(dk.map(c=>c*0.45)); ck.fillRect(x,218,5,2); }   // washer jets
+    if(ENV.lamps||sg.tun){ const ph=(road.pos*(sg.tun?0.125:0.035))%1, y=lerp(236,203,ph); ck.fillStyle=sg.tun?"rgba(255,190,110,.2)":"rgba(255,205,140,.14)"; ck.fillRect(lerp(150,280,ph),y,lerp(500,270,ph),2); }
+    ck.restore();
+    line(120,240,176,217,262,207,rgbs(mixc(hi,[255,255,255],0.3))); line(262,207,415,197,566,207,rgbs(mixc(hi,[255,255,255],0.3)));
   }
   function ckGlass(now){
     // reflection of the lit cluster in the windscreen at night
@@ -4601,8 +4565,10 @@ registerProcessor('engine-synth', EngineProc);`;
     const c=mk(CW,CH), g=c.getContext("2d",{willReadFrequently:true}); g.imageSmoothingEnabled=false; g.drawImage(dashImg,0,0,CW,CH);
     try{   // the old cut left a green-black fringe on the edges
       const im=g.getImageData(0,0,CW,CH), d=im.data;
-      for(let y=1;y<CH-1;y++) for(let x=1;x<CW-1;x++){ const i=(y*CW+x)*4; if(!d[i+3]) continue;
-        if(d[i+1]>d[i]&&d[i+1]>=d[i+2]&&d[i+1]<70&&(!d[i-1]||!d[i+7]||!d[i-CW*4+3]||!d[i+CW*4+3]||!d[i-5]||!d[i+11])){ d[i]=13; d[i+1]=18; d[i+2]=26; } }
+      const open=(x,y)=>x>=0&&y>=0&&x<CW&&y<CH&&!d[(y*CW+x)*4+3];
+      for(let y=0;y<CH;y++) for(let x=0;x<CW;x++){ const i=(y*CW+x)*4; if(!d[i+3]||d[i+1]<d[i]+2||d[i+1]<d[i+2]-3||d[i+1]>80) continue;
+        let e=false; for(let r=1;r<=4&&!e;r++) e=open(x-r,y)||open(x+r,y)||open(x,y-r)||open(x,y+r);
+        if(e){ d[i]=15; d[i+1]=21; d[i+2]=31; } }
       g.putImageData(im,0,0);
     }catch(e){}
     // lift the knobs and slider grips, then patch the picture where they sat
