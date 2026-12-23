@@ -3777,28 +3777,45 @@ registerProcessor('engine-synth', EngineProc);`;
   function keyCut(img,sx,sy,sw,sh){ try{
       const c=bayCanvas(Math.round(sw),Math.round(sh)), g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
       const im=g.getImageData(0,0,c.width,c.height), d=im.data, W=c.width; let x0=W,y0=c.height,x1=-1,y1=-1,n=0;
-      for(let i=0;i<d.length;i+=4){ if(d[i]>d[i+1]+45&&d[i+2]>d[i+1]+45&&d[i+2]>95) d[i+3]=0; if(d[i+3]>40){ n++; const p=i>>2, x=p%W, y=(p/W)|0; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
+      for(let i=0;i<d.length;i+=4){ const sp=Math.min(d[i],d[i+2])-d[i+1]; if(sp>45&&d[i+2]>95) d[i+3]=0; else if(sp>0){ d[i]-=sp; d[i+2]-=sp; if(sp>14) d[i+3]*=clamp(1-sp/110,0,1); } if(d[i+3]>40){ n++; const p=i>>2, x=p%W, y=(p/W)|0; if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } }
       if(n<60) return null; g.putImageData(im,0,0); const o=bayCanvas(x1-x0+1,y1-y0+1); o.getContext("2d").drawImage(c,-x0,-y0); return {c:o,w:o.width,h:o.height,z:{}};
     }catch(e){ return null; } }
   // Optional pictures. Each one is used as soon as its file exists in assets/sheets; without it the drawn version stays.
-  const artImg=(name,fn)=>{ const m=new Image(); m.onload=()=>{ try{ fn(m); }catch(e){} }; m.onerror=()=>{}; m.src="assets/sheets/"+name+".png"; };
+  const artImg=(name,fn)=>{ const m=new Image(); m.onload=()=>{ try{ fn(m); }catch(e){} }; m.onerror=()=>{}; m.src="assets/"+(name.indexOf("bay-")?"sheets/"+name+".png":name+".webp"); };
   const LEVELS=[], bayArt=[null,null,null,null]; let garArtAsked=false;
   function garArt(){ if(garArtAsked) return; garArtAsked=true;
     for(const s of [1,2,3]) artImg("bay-"+s,m=>{ const c=bayCanvas(480,270), g=c.getContext("2d"), k=Math.max(480/m.width,270/m.height); g.imageSmoothingQuality="high"; g.drawImage(m,(480-m.width*k)/2,(270-m.height*k)/2,m.width*k,m.height*k); bayArt[s]=c; bay.paint=-1; });
     ["levels-a","levels-b"].forEach((f,q)=>artImg(f,m=>{ const w=m.width/4, h=m.height/4; for(let i=0;i<16;i++) LEVELS[q*16+i]=keyCut(m,(i&3)*w+2,(i>>2)*h+2,w-4,h-4); garDraw(); })); }
   // where each part sits in the picture (480x270), and the colours used for its levels while there is no picture of them
   const BAY_ZONE={
-    exhaust:[[240,180],[334,180],[332,200],[320,228],[262,228],[244,204]], turbo:[[306,208],[352,205],[356,233],[312,234]],
-    engine:[[186,131],[228,129],[345,130],[352,140],[352,178],[240,181],[196,178],[187,160]], brakes:[[304,84],[344,84],[348,118],[326,126],[304,112]],
-    weight:[[117,84],[176,82],[178,106],[165,112],[118,110]], susp:[[134,118],[176,103],[302,103],[346,117],[343,121],[298,112],[182,112],[137,122]],
-    ecu:[[55,142],[98,137],[100,150],[92,189],[56,186]], intake:[[90,150],[140,142],[175,118],[214,108],[229,111],[229,129],[200,139],[166,160],[166,186],[150,196],[92,192]] };
+    brakes:[[300,90],[312,85],[336,85],[351,94],[350,107],[341,113],[340,129],[328,137],[308,131],[298,112]], weight:[[117,83],[178,82],[180,106],[166,112],[118,112]],
+    intake:[[104,142],[140,142],[175,118],[192,111],[229,111],[229,129],[200,139],[168,160],[168,186],[150,197],[92,197],[91,190],[93,175],[99,156]], ecu:[[54,143],[62,137],[101,136],[101,150],[93,186],[56,188]],
+    engine:[[183,151],[206,139],[227,131],[345,130],[357,136],[358,176],[345,179],[240,181],[196,178],[184,166]], exhaust:[[238,180],[334,180],[332,200],[320,229],[262,229],[242,204]], turbo:[[303,206],[354,204],[358,224],[350,229],[308,229]],
+    susp:[[105,111],[132,113],[176,104],[301,104],[345,113],[374,111],[376,128],[342,128],[342,121],[298,112],[180,112],[139,122],[138,128],[105,128]] };
+  const BAY_BAR=[[134,116],[176,104.5],[301,104.5],[347,116],[347,122],[299,112],[179,112],[134,122]];
   const BAY_TINT={ engine:[[44,96,205],[222,164,40],[52,54,62]], turbo:[[120,160,215],[214,140,84],[150,110,225]], intake:[[46,104,220],[214,44,52]], exhaust:[[232,190,112],[112,124,226]], ecu:[[56,120,220],[52,190,104]],
     gears:[[214,164,70],[90,140,220]], tyres:[[70,130,220],[226,70,60]], brakes:[[224,172,52],[222,48,48]], susp:[[56,124,235],[230,56,58]], weight:[[70,140,220],[238,130,40]] };
-  const levelSet=(k,l)=>sim.PARTS[k].length>3?l:l>1?3:l;                       // three-level parts: the street and the race picture
-  function bayZones(g){
-    for(const k in BAY_ZONE){ const l=gar.lv[k]; if(!l) continue; const A=bayArt[levelSet(k,l)], Z=BAY_ZONE[k];
-      if(A){ const m=bayCanvas(480,270), q=m.getContext("2d"); q.shadowColor="#000"; q.shadowBlur=4; q.shadowOffsetX=1000; q.beginPath(); Z.forEach((p,i)=>q[i?"lineTo":"moveTo"](p[0]-1000,p[1])); q.closePath(); q.fill();
-        q.shadowColor="transparent"; q.globalCompositeOperation="source-in"; q.drawImage(A,0,0); g.drawImage(m,0,0); continue; }
+  const BAY_SET={ intake:[2,3], exhaust:[2,3], brakes:[1,2] };                    // which engine-bay picture shows each level; the rest: 1, 2, 3 or 1, 3
+  const levelSet=(k,l)=>BAY_SET[k]?BAY_SET[k][l-1]:sim.PARTS[k].length>3?l:l>1?3:l;
+  function bayMask(Z){ const m=bayCanvas(480,270), q=m.getContext("2d",{willReadFrequently:true}); q.shadowColor="#000"; q.shadowBlur=2; q.shadowOffsetX=1000; q.beginPath(); Z.forEach((p,i)=>q[i?"lineTo":"moveTo"](p[0]-1000,p[1])); q.closePath(); q.fill(); return q.getImageData(0,0,480,270).data; }
+  // Copies one part out of a level picture. Only what differs from the stock picture is taken, so the car keeps its own colour around it.
+  function bayPut(g,A,Z,org,body,P){
+    const a=A.getContext("2d",{willReadFrequently:true}).getImageData(0,0,480,270).data, im=g.getImageData(0,0,480,270), d=im.data, M=bayMask(Z), df=new Uint8Array(480*270);
+    for(let p=0;p<df.length;p++) if(M[p*4+3]){ const i=p*4; df[p]=Math.min(255,Math.abs(a[i]-org[i])+Math.abs(a[i+1]-org[i+1])+Math.abs(a[i+2]-org[i+2])); }
+    for(let y=1;y<269;y++) for(let x=1;x<479;x++){ const p=y*480+x, i=p*4, w=M[i+3]/255; if(!w) continue;
+      let q=0; for(let v=-1;v<2;v++) for(let u=-1;u<2;u++) q=Math.max(q,df[p+v*480+u]); const k=w*clamp((q-24)/30,0,1); if(!k) continue;
+      const c=[a[i],a[i+1],a[i+2]], n=c[2]-c[0]; if(body[p]>0.3&&n<55) bayTint(c,clamp((n-7)/11,0,1),P);
+      for(let j=0;j<3;j++) d[i+j]=lerp(d[i+j],c[j],k); }
+    g.putImageData(im,0,0); }
+  function bayTint(c,m,P){ if(m<=0) return; const l=c[0]*0.3+c[1]*0.55+c[2]*0.15, k=Math.pow(clamp(l/118,0,1.25),0.85); for(let n=0;n<3;n++) c[n]=lerp(c[n],Math.min(255,P[n]*k+(k>1?(k-1)*120:0)),m); }
+  function bayZones(g,org,body,P){
+    const own=bayCanvas(480,270); own.getContext("2d").drawImage(g.canvas,0,0);
+    for(const k in BAY_ZONE){ const l=gar.lv[k], n=l?levelSet(k,l):0, A=bayArt[n], Z=BAY_ZONE[k];
+      if(!l){ if(k==="susp"){ const M=bayMask(BAY_BAR), s=own.getContext("2d").getImageData(0,0,480,270).data, im=g.getImageData(0,0,480,270), d=im.data; for(let i=0;i<d.length;i+=4) if(M[i+3]) for(let j=0;j<3;j++) d[i+j]=lerp(d[i+j],s[i+j],M[i+3]/255); g.putImageData(im,0,0); } continue; }   // the stock bar goes back on top of its neighbours
+      if(A){ bayPut(g,A,Z,org,body,P);
+        if(k==="intake"&&n===3&&bayArt[2]) bayPut(g,bayArt[2],[[103,136],[109,136],[109,157],[98,166],[98,194],[91,194]],org,body,P);   // the race computer is wider: take that corner from the sport picture
+        if(k==="ecu"&&n===3) bayPut(g,A,[[98,137],[109,139],[108,154],[102,170],[100,186],[88,188]],org,body,P);
+        continue; }
       const T=BAY_TINT[k][l-1], xs=Z.map(p=>p[0]), ys=Z.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), w=Math.max(...xs)-x0, h=Math.max(...ys)-y0, im=g.getImageData(x0,y0,w,h), d=im.data;
       for(let y=0;y<h;y++) for(let x=0;x<w;x++){ if(!bayIn(Z,x0+x+0.5,y0+y+0.5)) continue; const i=(y*w+x)*4, r=d[i], v=r*0.3+d[i+1]*0.55+d[i+2]*0.15, red=r>d[i+1]*1.7+14;
         if(k==="engine"?!red:red) continue; const m=k==="engine"?0.92:clamp((v-22)/60,0,1)*0.62, q=k==="engine"?v/66:v/128;
@@ -3826,15 +3843,14 @@ registerProcessor('engine-synth', EngineProc);`;
     bay.paint=ui.paint||0;
     const c=bayCanvas(480,270), g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(bay.img,0,0,480,270); bay.base=c;
     try{   // the car in the picture is navy: repaint its body in the car's own colour (fails harmlessly on file://)
-      const P=(HOOD_PAINTS[bay.paint]||HOOD_PAINTS[0]).c, im=g.getImageData(0,0,480,270), d=im.data;
+      const P=(HOOD_PAINTS[bay.paint]||HOOD_PAINTS[0]).c, im=g.getImageData(0,0,480,270), d=im.data, org=d.slice(), body=new Float32Array(480*270);
       for(let y=0;y<270;y++) for(let x=0;x<480;x++){
         const i=(y*480+x)*4, r=d[i], gg=d[i+1], b=d[i+2], l=r*0.3+gg*0.55+b*0.15;
         const wing=(x<90||x>390)&&y>54&&BAY_WINGS.some(q=>bayIn(q,x+0.5,y+0.5)), m=wing?1:clamp((b-r-7)/11,0,1);
         if(m<=0||wing&&l>92&&Math.abs(b-r)<10||!wing&&(gg-r>30||l>46&&bayIn(BAY_BOTTLE,x,y)||BAY_KEEP.some(q=>bayIn(q,x,y)))) continue;
-        const k=Math.pow(clamp(l/118,0,1.25),0.85);
-        for(let n=0;n<3;n++) d[i+n]=lerp(d[i+n],Math.min(255,P[n]*k+(k>1?(k-1)*120:0)),m);
+        body[y*480+x]=m; const c=[r,gg,b]; bayTint(c,m,P); d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2];
       }
-      g.putImageData(im,0,0); bayZones(g);
+      g.putImageData(im,0,0); bayZones(g,org,body,P);
     }catch(e){}
     bay.layers=[{c:bayLayer(BAY_HOSE),k:0.45},{c:bayLayer(BAY_ENG),k:1}];
   }
@@ -4952,7 +4968,8 @@ registerProcessor('engine-synth', EngineProc);`;
     const tassel=(x,y,col,len)=>{ ck.save(); ck.translate(x,y); ck.rotate(lag); ck.fillStyle=col;
       for(let i=-1;i<=1;i++) ck.fillRect(i*1.2-0.5,0,1,len-Math.abs(i)); ck.fillRect(-1.5,-1,3,2); ck.restore(); };
     const CA=ART["charm"+v4.charm];
-    if(CA){ const h=Math.min(28,24*CA.h/CA.w); artAt(CA,-h*CA.w/CA.h/2,0,h*CA.w/CA.h,h,true); }
+    if(CA){ const h=Math.min(28,24*CA.h/CA.w); artAt(CA,-h*CA.w/CA.h/2,0,h*CA.w/CA.h,h,true);
+      if(v4.charm===2){ const x=h*CA.w/CA.h*-0.07, y=h*0.685, sp=(performance.now()*0.03*(0.15+S.turbo))%6.283; ck.fillStyle=c(26,32,42); ck.beginPath(); ck.arc(x,y,3.4,0,7); ck.fill(); ck.strokeStyle=c(222,230,240); ck.lineWidth=0.8; ck.beginPath(); for(let i=0;i<5;i++){ const a=sp+i*1.2566; ck.moveTo(x,y); ck.lineTo(x+Math.cos(a)*3,y+Math.sin(a)*3); } ck.stroke(); } }
     else if(v4.charm===0){       // omamori: red brocade pouch, gold knot and tassel
       tassel(0,19,c(255,184,77),7);
       ck.fillStyle=c(255,184,77); ck.fillRect(-2,-1,4,3);
@@ -4986,7 +5003,8 @@ registerProcessor('engine-synth', EngineProc);`;
   }
   // cabin.png (4x4 cells) and wheel.png replace the drawn wheel, stalks, key, lever, mirror and charms once they exist
   const ART={}, CABIN_CELLS=["wipe","lite","lock","key","tag","gate","lever","mirror","charm0","charm1","charm2","charm3","knob"];
-  artImg("cabin",m=>{ const w=m.width/4, h=m.height/4; CABIN_CELLS.forEach((k,i)=>{ const a=keyCut(m,(i&3)*w+2,(i>>2)*h+2,w-4,h-4); if(a) ART[k]=a; }); });
+  artImg("cabin",m=>{ const w=m.width/4, h=m.height/4; CABIN_CELLS.forEach((k,i)=>{ const a=keyCut(m,(i&3)*w+2,(i>>2)*h+2,w-4,h-4); if(!a) return; ART[k]=a;
+    if(k==="lever"||k==="key"){ const g=a.c.getContext("2d"), im=g.getImageData(0,0,a.w,a.h), d=im.data; for(let j=0;j<d.length;j+=4) for(let n=0;n<3;n++) d[j+n]=Math.min(255,d[j+n]*1.55+16+n*5); g.putImageData(im,0,0); } }); });   // dark parts on a dark plate need more light
   artImg("wheel",m=>{ const a=keyCut(m,0,0,m.width,m.height); if(a&&Math.abs(a.w/a.h-1)<0.08) ART.wheel=a; });
   // draws a picture at a size, scaled once and kept, with the same night shade as the dash
   function artAt(a,x,y,w,h,turn){ const W=Math.max(1,Math.round(w)), H=Math.max(1,Math.round(h)), id=W+"x"+H; let q=a.z[id];
@@ -5202,7 +5220,7 @@ registerProcessor('engine-synth', EngineProc);`;
       if(cur&&on) cglow(col,5,()=>ctx2(q,G.x+9,y,10,col,"center","bold")); else ctx2(q,G.x+9,y,9,back>0.2?"#8fa6c4":ic([134,150,174]),"center","bold"); });
     const jig=ctl.nudge>0.02?Math.sin(performance.now()*0.06)*ctl.nudge*1.6:0, y=Math.round(G.y0+ctl.gear*G.st+jig), x=G.x+22+(S.manual?2:0);
     ck.fillStyle="rgba(0,0,0,.45)"; ck.beginPath(); ck.ellipse(x+3,y+4,10,7,0,0,Math.PI*2); ck.fill();
-    if(ART.lever){ artAt(ART.lever,x-9,y-8,22,16); return; }
+    if(ART.lever){ artAt(ART.lever,x-10,y-7,26,14); return; }
     const k=ck.createLinearGradient(0,y-7,0,y+7); k.addColorStop(0,ic([92,104,124])); k.addColorStop(0.35,ic([44,52,66])); k.addColorStop(1,ic([12,16,22]));
     crr(x-7,y-6.5,18,13,5); ck.fillStyle=k; ck.fill(); ck.strokeStyle="#05070b"; ck.lineWidth=1; ck.stroke();
     ck.fillStyle=cabL<0.5?"#8a9cb8":ic([176,190,210]); ck.fillRect(x-3,y-5,9,1); crr(x+6,y-3,4,6,1.5); ck.fillStyle=ic([150,160,176]); ck.fill();
@@ -5234,7 +5252,7 @@ registerProcessor('engine-synth', EngineProc);`;
     ctx2(["OFF","ON","START"][st],x,y-20,7,cols[st],"center","bold");
     // tag first (it hangs behind the key), then the key head seen end-on
     ck.save(); ck.translate(x+Math.sin(a)*-6,y+Math.cos(a)*6); ck.rotate(ctl.tag); ck.strokeStyle="#9fb0c6"; ck.lineWidth=1; ck.beginPath(); ck.moveTo(0,0); ck.lineTo(0,12); ck.stroke();
-    if(ART.tag) artAt(ART.tag,-7,11,14,18,true); else { crr(-5,12,10,14,2); ck.fillStyle=ic([214,42,54]); ck.fill(); ck.fillStyle=ic([255,236,238]); ck.fillRect(-3,16,6,1); ck.fillRect(-2,18,4,5); } ck.restore();
+    if(ART.tag) artAt(ART.tag,-6,8,12,26,true); else { crr(-5,12,10,14,2); ck.fillStyle=ic([214,42,54]); ck.fill(); ck.fillStyle=ic([255,236,238]); ck.fillRect(-3,16,6,1); ck.fillRect(-2,18,4,5); } ck.restore();
     ck.save(); ck.translate(x,y); ck.rotate(a); if(ART.key){ artAt(ART.key,-5,-10,10,20,true); ck.restore(); return; } crr(-3.5,-9,7,18,3); ck.fillStyle="#0a0d12"; ck.fill(); crr(-2.7,-8.2,5.4,16.4,2.4); ck.fillStyle=ic([58,68,84]); ck.fill(); ck.fillStyle=ic([170,184,204]); ck.fillRect(-1,-7,2,5); ck.restore();
   }
 

@@ -4,7 +4,7 @@
 2. Paste everything in the box.
 3. Save the 7 results here as `wheel.png`, `cabin.png`, `bay-1.png`, `bay-2.png`, `bay-3.png`, `levels-a.png`, `levels-b.png`.
 
-The game uses each file as soon as it exists. A missing one keeps the look it has now, so they can be made in any order.
+The game uses each file as soon as it exists. A missing one keeps the look it has now, so they can be made in any order. (The three `bay` pictures are loaded from small copies, `v5/assets/bay-1.webp` to `bay-3.webp`, 960x540. After changing a `bay` PNG, those need to be made again.)
 
 ```
 Make 7 separate images for a retro pixel-art driving game. Make them one after another and give each one the file name shown. Two reference pictures are attached: REFERENCE A = the driver's view of the cabin (cockpit.png), REFERENCE B = the engine bay (engine-bay.png). Match their style exactly: detailed 16-bit pixel art, chunky visible pixels, dark blue-grey plastic, thin near-black outlines, soft light from the top.
